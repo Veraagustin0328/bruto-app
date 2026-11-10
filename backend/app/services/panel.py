@@ -42,6 +42,22 @@ NOMBRES = {
 
 AVISO_DEVOLVER_MP = "Acordate de devolver el pago desde Mercado Pago"
 
+# Si se cancela algo que ya estaba cobrado, qué hay que hacer con la plata
+AVISOS_DEVOLVER = {
+    MetodoPago.mercadopago: AVISO_DEVOLVER_MP,
+    MetodoPago.qr: "Acordate de devolver el pago del QR desde Mercado Pago",
+    MetodoPago.efectivo: "Acordate de devolverle la plata al cliente",
+    MetodoPago.tarjeta: "Acordate de anular el pago con tarjeta en el posnet",
+    MetodoPago.transferencia: "Acordate de devolverle la transferencia al cliente",
+}
+
+
+def aviso_al_cancelar(pedido: Pedido) -> str | None:
+    # None si no se había cobrado (no hay nada que devolver)
+    if pedido.estado == E.cancelado or pedido.estado_pago != EstadoPago.aprobado:
+        return None
+    return AVISOS_DEVOLVER.get(pedido.metodo_pago)
+
 
 class SinPermiso(PedidoInvalido):
     """El usuario no puede hacer esto por su rol (va como 403)."""
@@ -106,8 +122,10 @@ def cambiar_estado(db: Session, pedido: Pedido, nuevo: EstadoPedido, usuario: Us
 
 
 def _validar_cobro(pedido: Pedido):
-    if pedido.metodo_pago != MetodoPago.efectivo:
+    if pedido.metodo_pago == MetodoPago.mercadopago:
         raise PedidoInvalido("Este pedido se paga por Mercado Pago, no se cobra en mano")
+    if pedido.metodo_pago != MetodoPago.efectivo:
+        raise PedidoInvalido("Este pedido no es en efectivo: ya se cobró en el mostrador")
     if pedido.estado == E.cancelado:
         raise PedidoInvalido("El pedido está cancelado")
 

@@ -4,7 +4,7 @@
 // Cuando el pedido entra bien, se borra y el próximo pedido lleva una nueva
 import { CLAVES, sesion } from "./almacen";
 
-function aleatoria() {
+export function aleatoria() {
   // randomUUID solo existe con https o localhost. En la wifi local (http) no,
   // así que armo una igual de random con getRandomValues
   if (window.crypto?.randomUUID) return window.crypto.randomUUID();

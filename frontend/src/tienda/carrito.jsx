@@ -19,7 +19,7 @@ function cargar() {
 }
 
 // Dos items son "el mismo" si tienen mismo producto, mismas opciones y misma nota
-function claveDe(item) {
+export function claveDe(item) {
   const opciones = [...item.opciones]
     .sort((a, b) => a.opcion_id - b.opcion_id)
     .map((o) => `${o.opcion_id}x${o.cantidad}`)

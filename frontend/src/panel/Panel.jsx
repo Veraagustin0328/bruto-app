@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { panel } from "../api";
 import { haceCuanto, horaDe, minutosDesde, numeroPedido, precio, telefono, textoOpciones } from "../lib/formato";
+import { CLASE_MODO, NOMBRE_METODO, NOMBRE_MODO } from "../lib/pedido";
 import useSonido from "../lib/sonido";
 import { AvisoConexion, AvisoSonido, Avisos, Boton, EnVivo, useAvisos } from "./comunes";
 import Marco from "./Marco";
@@ -24,7 +25,11 @@ function Cobro({ p }) {
     return <span className="text-[12px] font-semibold px-2 py-1 rounded-md bg-ok/15 text-ok num">MP pagado · {precio(p.total)}</span>;
   }
   if (p.estado_pago === "aprobado") {
-    return <span className="text-[12px] font-semibold px-2 py-1 rounded-md bg-ok/15 text-ok num">Efectivo cobrado · {precio(p.total)}</span>;
+    return (
+      <span className="text-[12px] font-semibold px-2 py-1 rounded-md bg-ok/15 text-ok num">
+        {NOMBRE_METODO[p.metodo_pago] || p.metodo_pago} cobrado · {precio(p.total)}
+      </span>
+    );
   }
   return <span className="text-[12px] font-semibold px-2 py-1 rounded-md bg-alerta/15 text-alerta num">Cobrar · {precio(p.total)}</span>;
 }
@@ -72,24 +77,29 @@ function TarjetaPedido({ p, nuevo, ahora, onActualizado, avisar }) {
         <time className={`text-xs num ${tarde ? "text-alerta font-semibold" : "text-tenue"}`}>{tiempo}</time>
       </div>
       <div className="flex items-center gap-2 flex-wrap">
-        <span
-          className={`text-[10.5px] font-bold tracking-wider uppercase px-2 py-1 rounded ${
-            p.modo === "comer_adentro" ? "bg-naranja text-white" : "border border-texto"
-          }`}
-        >
-          {p.modo === "comer_adentro" ? "Comer adentro" : "Take away"}
+        <span className={`text-[10.5px] font-bold tracking-wider uppercase px-2 py-1 rounded ${CLASE_MODO[p.modo] || "border border-texto"}`}>
+          {NOMBRE_MODO[p.modo] || p.modo}
         </span>
         {!p.impreso_at && p.estado !== "listo" && <span className="text-[11px] text-tenue">🖨 comanda sin imprimir</span>}
       </div>
       {p.modo === "comer_adentro" && (
         <div className="font-display text-[26px] tracking-wide leading-[1.05] break-words">{p.ubicacion}</div>
       )}
-      <div className="text-tenue text-[13px]">
-        {p.nombre} {p.apellido} ·{" "}
-        <a href={`tel:${p.telefono}`} className="underline-offset-2 hover:underline num">
-          {telefono(p.telefono)}
-        </a>
-      </div>
+      {p.modo === "mostrador" ? (
+        // Venta de la caja: el nombre (si lo dieron) para cantarlo, sin teléfono
+        p.nombre ? (
+          <div className="font-display text-[24px] tracking-wide leading-[1.05] break-words">{p.nombre}</div>
+        ) : (
+          <div className="text-tenue text-[13px]">Sin nombre · cantá el número</div>
+        )
+      ) : (
+        <div className="text-tenue text-[13px]">
+          {p.nombre} {p.apellido} ·{" "}
+          <a href={`tel:${p.telefono}`} className="underline-offset-2 hover:underline num">
+            {telefono(p.telefono)}
+          </a>
+        </div>
+      )}
       <ul className="text-[13.5px] border-t border-dashed border-linea pt-2 grid gap-1">
         {p.items.map((it, i) => (
           <li key={i}>
@@ -244,7 +254,7 @@ function Terminados({ firma }) {
                   <b className="font-display font-normal text-[22px] num">{numeroPedido(p.numero)}</b>
                   <span className="min-w-0">
                     <span className="block truncate">
-                      {p.nombre} {p.apellido} · {p.modo === "comer_adentro" ? p.ubicacion : "Take away"}
+                      {`${p.nombre} ${p.apellido}`.trim() || "Sin nombre"} · {p.modo === "comer_adentro" ? p.ubicacion : NOMBRE_MODO[p.modo]}
                     </span>
                     <small className="text-tenue block truncate">{p.items.map((it) => `${it.cantidad}× ${it.nombre_producto}`).join(", ")}</small>
                   </span>

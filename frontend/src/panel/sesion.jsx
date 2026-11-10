@@ -13,6 +13,7 @@ export const NOMBRE_ROL = {
 // La cantina ve la carta solo para prender y apagar productos (sin stock)
 export const PANTALLAS = [
   { ruta: "/panel", nombre: "Pedidos", roles: ["admin", "cantina"] },
+  { ruta: "/panel/mostrador", nombre: "Mostrador", roles: ["admin", "cantina"] },
   { ruta: "/cocina", nombre: "Cocina", roles: ["admin", "cantina", "cocina"] },
   { ruta: "/panel/carta", nombre: "Carta y precios", nombreCantina: "Carta", roles: ["admin", "cantina"] },
   { ruta: "/panel/caja", nombre: "Caja", roles: ["admin", "cantina"] },

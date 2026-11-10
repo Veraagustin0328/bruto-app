@@ -3,7 +3,15 @@ from datetime import datetime
 
 from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
 
-from app.models import EstadoPago, EstadoPedido, MetodoPago, ModoPedido
+from app.models import (
+    METODOS_MOSTRADOR,
+    METODOS_TIENDA,
+    MODOS_TIENDA,
+    EstadoPago,
+    EstadoPedido,
+    MetodoPago,
+    ModoPedido,
+)
 from app.schemas.tipos import Precio
 
 # ---------- lo que manda el celu ----------
@@ -57,6 +65,21 @@ class PedidoNuevo(BaseModel):
             raise ValueError("el teléfono no parece válido")
         return solo_numeros
 
+    @field_validator("modo")
+    @classmethod
+    def modo_de_la_tienda(cls, v: ModoPedido):
+        # El mostrador lo carga la cantina desde el panel, no el celu
+        if v not in MODOS_TIENDA:
+            raise ValueError("Elegí comer adentro o take away")
+        return v
+
+    @field_validator("metodo_pago")
+    @classmethod
+    def pago_de_la_tienda(cls, v: MetodoPago):
+        if v not in METODOS_TIENDA:
+            raise ValueError("Desde el celu se paga con Mercado Pago o en efectivo")
+        return v
+
     @model_validator(mode="after")
     def validar_ubicacion(self):
         ubicacion = " ".join((self.ubicacion or "").split())
@@ -70,6 +93,27 @@ class PedidoNuevo(BaseModel):
             self.ubicacion = None
 
         return self
+
+
+class PedidoMostrador(BaseModel):
+    """Lo que carga el chico de la cantina en la caja. Entra ya cobrado."""
+
+    items: list[ItemNuevo] = Field(min_length=1, max_length=50)
+    # Para cantarlo cuando sale ("¡Lucas, tu burger!"). Opcional
+    nombre: str | None = Field(default=None, max_length=60)
+    metodo_pago: MetodoPago
+
+    @field_validator("nombre")
+    @classmethod
+    def limpiar_nombre(cls, v):
+        return " ".join((v or "").split()) or None
+
+    @field_validator("metodo_pago")
+    @classmethod
+    def pago_del_mostrador(cls, v: MetodoPago):
+        if v not in METODOS_MOSTRADOR:
+            raise ValueError("En el mostrador se cobra en efectivo, QR, tarjeta o transferencia")
+        return v
 
 
 # ---------- lo que devolvemos ----------

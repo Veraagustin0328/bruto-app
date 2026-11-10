@@ -9,6 +9,7 @@ import CartaPrecios from "./panel/carta/CartaPrecios";
 import Configuracion from "./panel/Configuracion";
 import Usuarios from "./panel/Usuarios";
 import Caja from "./panel/Caja";
+import Mostrador from "./panel/Mostrador";
 import { RutaProtegida } from "./panel/sesion";
 
 function NoExiste() {
@@ -49,6 +50,10 @@ export default function App() {
         element={<Protegida ruta="/panel/carta">{(s) => <CartaPrecios sesion={s} />}</Protegida>}
       />
       <Route path="/panel/caja" element={<Protegida ruta="/panel/caja">{(s) => <Caja sesion={s} />}</Protegida>} />
+      <Route
+        path="/panel/mostrador"
+        element={<Protegida ruta="/panel/mostrador">{(s) => <Mostrador sesion={s} />}</Protegida>}
+      />
       <Route
         path="/panel/config"
         element={<Protegida ruta="/panel/config">{(s) => <Configuracion sesion={s} />}</Protegida>}

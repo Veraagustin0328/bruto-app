@@ -9,9 +9,11 @@ from sqlalchemy.orm import Session, selectinload
 
 from app.config import settings
 from app.models import (
+    EstadoPago,
     EstadoPedido,
     GrupoOpciones,
     MetodoPago,
+    ModoPedido,
     Opcion,
     Pedido,
     PedidoItem,
@@ -19,7 +21,7 @@ from app.models import (
     Producto,
     TipoGrupo,
 )
-from app.schemas.pedido import ItemNuevo, PedidoNuevo
+from app.schemas.pedido import ItemNuevo, PedidoMostrador, PedidoNuevo
 
 
 class PedidoInvalido(Exception):
@@ -137,11 +139,9 @@ def buscar_por_clave(db: Session, clave: str) -> Pedido | None:
     )
 
 
-def crear_pedido(db: Session, datos: PedidoNuevo, clave: str | None = None) -> Pedido:
-    """Arma y guarda el pedido. Si viene `clave` (el Idempotency-Key del celu)
-    y dos pedidos con la misma llegan a la vez, el segundo choca con la columna
-    única: ahí devuelvo el primero en vez de explotar (ver crear_o_repetir)."""
-    ids = {item.producto_id for item in datos.items}
+def armar_items(db: Session, items_pedidos: list[ItemNuevo]) -> tuple[list[PedidoItem], Decimal]:
+    """Los items con su precio calculado acá y el total. Lo usan la tienda y el mostrador."""
+    ids = {item.producto_id for item in items_pedidos}
     productos = {
         p.id: p
         for p in db.scalars(
@@ -155,8 +155,16 @@ def crear_pedido(db: Session, datos: PedidoNuevo, clave: str | None = None) -> P
     if faltantes:
         raise PedidoInvalido("Hay un producto en tu pedido que ya no está en la carta")
 
-    items = [armar_item(productos[item.producto_id], item) for item in datos.items]
+    items = [armar_item(productos[item.producto_id], item) for item in items_pedidos]
     total = sum((it.precio_unitario * it.cantidad for it in items), Decimal(0))
+    return items, total
+
+
+def crear_pedido(db: Session, datos: PedidoNuevo, clave: str | None = None) -> Pedido:
+    """Arma y guarda el pedido. Si viene `clave` (el Idempotency-Key del celu)
+    y dos pedidos con la misma llegan a la vez, el segundo choca con la columna
+    única: ahí devuelvo el primero en vez de explotar (ver crear_o_repetir)."""
+    items, total = armar_items(db, datos.items)
 
     # Efectivo: entra directo a la cantina y se cobra al entregar.
     # Mercado Pago: queda esperando hasta que MP confirme el pago (webhook)
@@ -186,14 +194,43 @@ def crear_pedido(db: Session, datos: PedidoNuevo, clave: str | None = None) -> P
     return pedido
 
 
-def crear_o_repetir(db: Session, datos: PedidoNuevo, clave: str | None) -> tuple[Pedido, bool]:
+def crear_pedido_mostrador(db: Session, datos: PedidoMostrador, clave: str | None = None) -> Pedido:
+    """Venta en la caja: entra ya cobrado y en recibido, directo a la cocina y a la
+    ticketera, con su número del día como cualquier otro."""
+    items, total = armar_items(db, datos.items)
+
+    pedido = Pedido(
+        numero=siguiente_numero(db),
+        modo=ModoPedido.mostrador,
+        ubicacion=None,
+        # Sin teléfono ni apellido: en el mostrador el cliente está ahí parado
+        nombre=datos.nombre or "",
+        apellido="",
+        telefono="",
+        notas=None,
+        metodo_pago=datos.metodo_pago,
+        estado_pago=EstadoPago.aprobado,
+        estado=EstadoPedido.recibido,
+        total=total,
+        items=items,
+        clave_idempotencia=clave,
+    )
+
+    db.add(pedido)
+    db.commit()
+    db.refresh(pedido)
+    return pedido
+
+
+def crear_o_repetir(db: Session, datos: PedidoNuevo | PedidoMostrador, clave: str | None) -> tuple[Pedido, bool]:
     """Devuelve (pedido, es_nuevo). Si la clave ya se usó, el pedido que ya estaba."""
     if clave:
         existente = buscar_por_clave(db, clave)
         if existente is not None:
             return existente, False
+    crear = crear_pedido_mostrador if isinstance(datos, PedidoMostrador) else crear_pedido
     try:
-        return crear_pedido(db, datos, clave), True
+        return crear(db, datos, clave), True
     except IntegrityError:
         # Dos reintentos llegaron casi juntos y el otro ganó: devuelvo ese
         db.rollback()

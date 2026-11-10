@@ -39,4 +39,6 @@ export const CLAVES = {
   intro: "bruto.intro",
   intento: "bruto.intento", // Idempotency-Key del checkout en curso
   modo: "bruto.modo", // lo que eligió en "¿Dónde lo comés?" (sessionStorage)
+  ticketMostrador: "bruto.ticket-mostrador", // el ticket que se está cargando en la caja
+  intentoMostrador: "bruto.intento-mostrador", // Idempotency-Key de ese ticket
 };

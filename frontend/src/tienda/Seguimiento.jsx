@@ -4,6 +4,7 @@ import { pagos, tienda, ws } from "../api";
 import Logo from "../componentes/Logo";
 import { misPedidos, recordarPedido } from "../lib/misPedidos";
 import { horaDe, numeroPedido, precio, textoOpciones } from "../lib/formato";
+import { NOMBRE_METODO } from "../lib/pedido";
 import useSocket from "../lib/useSocket";
 
 // Pantalla 5 de la maqueta: el cliente sigue su pedido en vivo
@@ -44,11 +45,11 @@ function Paso({ titulo, bajada, hora: horaPaso, estado, ultimo }) {
 
 function LineaDeTiempo({ pedido }) {
   const actual = ORDEN.indexOf(pedido.estado);
-  const llevar = pedido.modo === "take_away";
+  const llevar = pedido.modo !== "comer_adentro";
   const pasos = [
     {
       titulo: "Recibido",
-      bajada: pedido.metodo_pago === "mercadopago" ? "Pago aprobado" : "Lo pagás en efectivo",
+      bajada: pedido.estado_pago === "aprobado" ? "Pago aprobado" : pedido.metodo_pago === "mercadopago" ? "Esperando el pago" : "Lo pagás en efectivo",
     },
     { titulo: "En la plancha", bajada: "Lo estamos haciendo" },
     { titulo: "Listo", bajada: llevar ? "Retiralo en la cantina" : "Sale para tu lugar" },
@@ -75,7 +76,7 @@ function frase(pedido) {
     case "en_preparacion":
       return `${n}, ya lo estamos haciendo`;
     case "listo":
-      return pedido.modo === "take_away" ? `${n}, ya está listo` : `${n}, ya sale para allá`;
+      return pedido.modo !== "comer_adentro" ? `${n}, ya está listo` : `${n}, ya sale para allá`;
     case "entregado":
       return `${n}, ¡que lo disfrutes!`;
     case "cancelado":
@@ -89,9 +90,9 @@ function Pago({ pedido }) {
   const mp = pedido.metodo_pago === "mercadopago";
   const pagado = pedido.estado_pago === "aprobado";
   let texto;
-  if (pagado) texto = mp ? "✓ Pagado con Mercado Pago" : "✓ Pagado en efectivo";
+  if (pagado) texto = mp ? "✓ Pagado con Mercado Pago" : `✓ Pagado · ${NOMBRE_METODO[pedido.metodo_pago] || "efectivo"}`;
   else if (mp) texto = "Pago pendiente";
-  else texto = pedido.modo === "take_away" ? "Efectivo · pagás al retirar" : "Efectivo · pagás al recibirlo";
+  else texto = pedido.modo !== "comer_adentro" ? "Efectivo · pagás al retirar" : "Efectivo · pagás al recibirlo";
   return (
     <div className="flex justify-between text-sm px-0.5 num">
       <span className={pagado ? "text-ok font-semibold" : "text-alerta font-semibold"}>{texto}</span>
@@ -219,7 +220,7 @@ export default function Seguimiento() {
   // Take away listo: que vibre el celu (una sola vez)
   useEffect(() => {
     if (!pedido) return;
-    if (estadoAnterior.current && estadoAnterior.current !== "listo" && pedido.estado === "listo" && pedido.modo === "take_away") {
+    if (estadoAnterior.current && estadoAnterior.current !== "listo" && pedido.estado === "listo" && pedido.modo !== "comer_adentro") {
       try {
         navigator.vibrate?.([300, 120, 300, 120, 500]);
       } catch {
@@ -321,7 +322,7 @@ export default function Seguimiento() {
     );
   }
 
-  const listoParaRetirar = pedido.estado === "listo" && pedido.modo === "take_away";
+  const listoParaRetirar = pedido.estado === "listo" && pedido.modo !== "comer_adentro";
 
   return (
     <div className="max-w-[560px] mx-auto min-h-dvh pb-8">
@@ -397,10 +398,10 @@ export default function Seguimiento() {
 
         <div className="rounded-2xl bg-naranja/14 border border-naranja/40 px-4 py-3">
           <small className="text-naranja font-semibold text-[11px] tracking-[0.12em] uppercase">
-            {pedido.modo === "take_away" ? "Lo retirás en" : "Te lo llevamos a"}
+            {pedido.modo !== "comer_adentro" ? "Lo retirás en" : "Te lo llevamos a"}
           </small>
           <b className="block font-display font-normal text-[28px] tracking-wide leading-tight">
-            {pedido.modo === "take_away" ? "La cantina" : pedido.ubicacion}
+            {pedido.modo !== "comer_adentro" ? "La cantina" : pedido.ubicacion}
           </b>
         </div>
 

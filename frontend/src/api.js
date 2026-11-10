@@ -189,6 +189,14 @@ export const panel = {
     pedir(`/api/panel/pedidos/${id}/cobrar-y-entregar`, { metodo: "POST", conToken: true }),
   reimprimir: (id) =>
     pedir(`/api/panel/pedidos/${id}/reimprimir`, { metodo: "POST", conToken: true }),
+  // Venta en la caja. clave: una por ticket, así un reintento con mal wifi no la carga dos veces
+  mostrador: (venta, clave) =>
+    pedir("/api/panel/mostrador", {
+      metodo: "POST",
+      body: venta,
+      conToken: true,
+      extra: clave ? { "Idempotency-Key": clave } : {},
+    }),
 };
 
 // Atajos para las rutas del panel (todas con token)

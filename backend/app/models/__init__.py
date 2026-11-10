@@ -2,6 +2,9 @@
 from app.models.config import AppDelivery, Configuracion, Horario
 from app.models.catalogo import Categoria, GrupoOpciones, Opcion, Producto, TipoGrupo
 from app.models.pedido import (
+    METODOS_MOSTRADOR,
+    METODOS_TIENDA,
+    MODOS_TIENDA,
     EstadoPago,
     EstadoPedido,
     MetodoPago,
@@ -16,6 +19,7 @@ __all__ = [
     "Categoria", "Producto", "GrupoOpciones", "Opcion", "TipoGrupo",
     "Pedido", "PedidoItem", "PedidoItemOpcion",
     "ModoPedido", "MetodoPago", "EstadoPago", "EstadoPedido",
+    "MODOS_TIENDA", "METODOS_TIENDA", "METODOS_MOSTRADOR",
     "Usuario", "Rol",
     "Configuracion", "Horario", "AppDelivery",
 ]

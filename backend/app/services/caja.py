@@ -9,7 +9,9 @@ a la 1:30 de la madrugada es de la caja del jueves.
 Qué cuenta (decidido para la tarea 3, ver DECISIONES.md):
 - Pedidos válidos: los que llegaron a la cocina, o sea todo menos cancelados
   y los de Mercado Pago que todavía no se pagaron.
-- Vendido = lo cobrado de los válidos: MP aprobado + efectivo ya cobrado.
+- Vendido = lo cobrado de los válidos: MP aprobado + efectivo ya cobrado
+  + QR, tarjeta y transferencia (esos son del mostrador y entran cobrados).
+- Canales: "app" (comer adentro y take away, desde el celu) y "mostrador".
 - Efectivo a cobrar = efectivo de los válidos que todavía no se cobró.
 - Ticket promedio = total de los pedidos válidos (cobrados o no) / cantidad.
 - Cancelados = los cancelados que habían entrado a la cocina. Los de MP que
@@ -27,6 +29,7 @@ from app.config import settings
 from app.models import EstadoPago, EstadoPedido, MetodoPago, ModoPedido, Pedido
 
 E = EstadoPedido
+M = MetodoPago
 TOP_PRODUCTOS = 10
 MAX_DIAS_HISTORIAL = 366
 
@@ -88,17 +91,31 @@ def _sumar(pedidos) -> Decimal:
     return sum((Decimal(p.total) for p in pedidos), Decimal(0))
 
 
+def canal(p: Pedido) -> str:
+    return "mostrador" if p.modo == ModoPedido.mostrador else "app"
+
+
+def _cobrado_con(validos: list[Pedido], metodo: MetodoPago) -> Decimal:
+    return _sumar(p for p in validos if p.metodo_pago == metodo and _cobrado(p))
+
+
 def _numeros(pedidos: list[Pedido]) -> dict:
     """Lo que se repite en la caja del día y en cada fila del historial."""
     validos = [p for p in pedidos if es_valido(p)]
-    mp = _sumar(p for p in validos if p.metodo_pago == MetodoPago.mercadopago and _cobrado(p))
-    efectivo = _sumar(p for p in validos if p.metodo_pago == MetodoPago.efectivo and _cobrado(p))
+    por_metodo = {m: _cobrado_con(validos, m) for m in MetodoPago}
     cancelados = [p for p in pedidos if p.estado == E.cancelado]
     return {
         "pedidos": len(validos),
-        "vendido": mp + efectivo,
-        "mercadopago": mp,
-        "efectivo_cobrado": efectivo,
+        "vendido": sum(por_metodo.values(), Decimal(0)),
+        "mercadopago": por_metodo[M.mercadopago],  # el online, desde el celu
+        "efectivo_cobrado": por_metodo[M.efectivo],
+        "qr": por_metodo[M.qr],
+        "tarjeta": por_metodo[M.tarjeta],
+        "transferencia": por_metodo[M.transferencia],
+        "pedidos_app": sum(1 for p in validos if canal(p) == "app"),
+        "pedidos_mostrador": sum(1 for p in validos if canal(p) == "mostrador"),
+        "vendido_app": _sumar(p for p in validos if canal(p) == "app" and _cobrado(p)),
+        "vendido_mostrador": _sumar(p for p in validos if canal(p) == "mostrador" and _cobrado(p)),
         "efectivo_a_cobrar": _sumar(p for p in validos if p.metodo_pago == MetodoPago.efectivo and not _cobrado(p)),
         "cancelados": sum(1 for p in cancelados if not es_mp_sin_pagar(p)),
         "mp_sin_pagar": sum(1 for p in cancelados if es_mp_sin_pagar(p)),
@@ -119,6 +136,23 @@ def caja_del_dia(db: Session, fecha: date) -> dict:
     for modo in ModoPedido:
         del_modo = [p for p in validos if p.modo == modo]
         por_modo.append({"modo": modo, "pedidos": len(del_modo), "total": _sumar(del_modo)})
+
+    # App (el celu) contra mostrador (la caja). Total = de los válidos, cobrados o no
+    por_canal = []
+    for nombre in ("app", "mostrador"):
+        del_canal = [p for p in validos if canal(p) == nombre]
+        por_canal.append({
+            "canal": nombre,
+            "pedidos": len(del_canal),
+            "total": _sumar(del_canal),
+            "vendido": _sumar(p for p in del_canal if _cobrado(p)),
+        })
+
+    # Lo cobrado con cada medio de pago (para cerrar la caja: cuánto efectivo, cuánto en el posnet...)
+    por_metodo = []
+    for metodo in MetodoPago:
+        cobrados = [p for p in validos if p.metodo_pago == metodo and _cobrado(p)]
+        por_metodo.append({"metodo": metodo, "pedidos": len(cobrados), "total": _sumar(cobrados)})
 
     # Productos: por el nombre copiado en el pedido (así cuentan aunque después se borren)
     productos: dict[str, dict] = defaultdict(lambda: {"cantidad": 0, "total": Decimal(0)})
@@ -148,6 +182,8 @@ def caja_del_dia(db: Session, fecha: date) -> dict:
         **n,
         "ticket_promedio": promedio,
         "por_modo": por_modo,
+        "por_canal": por_canal,
+        "por_metodo": por_metodo,
         "productos": top,
         "por_hora": por_hora,
     }

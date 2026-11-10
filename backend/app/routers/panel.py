@@ -1,16 +1,18 @@
 ﻿from datetime import date
 
-from fastapi import APIRouter, BackgroundTasks, Depends, HTTPException, Query, status
+from fastapi import APIRouter, BackgroundTasks, Depends, Header, HTTPException, Query, Response, status
 from sqlalchemy.orm import Session
 
 from app.database import get_db
 from app.deps import requiere_rol
 from app.models import EstadoPedido, Pedido, Rol, Usuario
+from app.routers.tienda import leer_clave
 from app.schemas.caja import CajaDia, CajaHistorial
 from app.schemas.panel import CambioEstado, PedidoConAviso, PedidoPanelOut, ResumenDia
+from app.schemas.pedido import PedidoMostrador
 from app.services import caja as caja_srv
 from app.services import panel as srv
-from app.services.pedidos import PedidoInvalido
+from app.services.pedidos import PedidoInvalido, crear_o_repetir
 from app.ws import avisar_impresora, avisar_pedido
 
 router = APIRouter(prefix="/api/panel", tags=["Panel de la cantina"])
@@ -84,6 +86,42 @@ def historial_de_caja(
         raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail=str(e))
 
 
+@router.post(
+    "/mostrador",
+    response_model=PedidoPanelOut,
+    status_code=status.HTTP_201_CREATED,
+    responses={200: {"description": "Ese Idempotency-Key ya se usó: devuelve el pedido que ya existía"}},
+)
+def venta_mostrador(
+    datos: PedidoMostrador,
+    response: Response,
+    avisos: BackgroundTasks,
+    db: Session = Depends(get_db),
+    _: Usuario = Depends(cantina),
+    idempotency_key: str | None = Header(
+        default=None,
+        alias="Idempotency-Key",
+        description="Uno por ticket. Si el wifi de la caja falla y se reintenta, no se carga dos veces",
+    ),
+):
+    # Venta en la caja: entra cobrado y en recibido, a la cocina y a la ticketera.
+    # Sin los límites de la tienda (lo carga alguien logueado) y sin mirar horario
+    # ni pausa: si hay alguien parado en la caja, la cantina decide. El precio lo
+    # calcula el backend igual que en la tienda
+    clave = leer_clave(idempotency_key)
+    try:
+        pedido, es_nuevo = crear_o_repetir(db, datos, clave)
+    except PedidoInvalido as e:
+        raise a_400(e)
+
+    if not es_nuevo:
+        response.status_code = status.HTTP_200_OK
+        return srv.buscar(db, pedido.id)
+
+    avisos.add_task(avisar_pedido, pedido.id, "pedido_nuevo")
+    return srv.buscar(db, pedido.id)
+
+
 @router.get("/pedidos/{pedido_id}", response_model=PedidoPanelOut)
 def ver_pedido(pedido: Pedido = Depends(traer_pedido), _: Usuario = Depends(cantina_o_cocina)):
     return pedido
@@ -97,7 +135,7 @@ def cambiar_estado(
     db: Session = Depends(get_db),
     usuario: Usuario = Depends(cantina_o_cocina),
 ):
-    devolver_plata = cambio.estado == EstadoPedido.cancelado and srv.es_mp_pagado(pedido)
+    aviso = srv.aviso_al_cancelar(pedido) if cambio.estado == EstadoPedido.cancelado else None
     try:
         actualizado = srv.cambiar_estado(db, pedido, cambio.estado, usuario)
     except PedidoInvalido as e:
@@ -106,8 +144,8 @@ def cambiar_estado(
     avisos.add_task(avisar_pedido, actualizado.id, "pedido_actualizado")
 
     respuesta = PedidoConAviso.model_validate(actualizado)
-    if devolver_plata:
-        respuesta.aviso = srv.AVISO_DEVOLVER_MP
+    if actualizado.estado == EstadoPedido.cancelado:
+        respuesta.aviso = aviso
     return respuesta
 
 

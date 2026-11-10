@@ -22,10 +22,25 @@ export function nombreDia(iso, conAnio = false) {
   return `${dia.charAt(0).toUpperCase()}${dia.slice(1)} ${f.getDate()}/${f.getMonth() + 1}${conAnio ? `/${f.getFullYear()}` : ""}`;
 }
 
+// Los medios de pago en el orden en que se cuentan al cerrar la caja
+const METODOS_CAJA = [
+  { campo: "efectivo_cobrado", metodo: "efectivo", nombre: "Efectivo" },
+  { campo: "mercadopago", metodo: "mercadopago", nombre: "Mercado Pago online" },
+  { campo: "qr", metodo: "qr", nombre: "QR Mercado Pago" },
+  { campo: "tarjeta", metodo: "tarjeta", nombre: "Tarjeta" },
+  { campo: "transferencia", metodo: "transferencia", nombre: "Transferencia" },
+];
+
+const cuantos = (n) => `${n} ${n === 1 ? "pedido" : "pedidos"}`;
+
 // El texto para mandar por WhatsApp
 export function textoResumen(c) {
-  const pedidos = `${c.pedidos} ${c.pedidos === 1 ? "pedido" : "pedidos"}`;
-  return `BRUTO · ${nombreDia(c.fecha)} · ${pedidos} · ${precio(c.vendido)} (MP ${precio(c.mercadopago)} / efectivo ${precio(c.efectivo_cobrado)})`;
+  const metodos = METODOS_CAJA.filter((m) => c[m.campo] > 0).map((m) => `${m.nombre} ${precio(c[m.campo])}`);
+  return [
+    `BRUTO · ${nombreDia(c.fecha)} · ${cuantos(c.pedidos)} · ${precio(c.vendido)}`,
+    `App ${precio(c.vendido_app)} (${c.pedidos_app}) · Mostrador ${precio(c.vendido_mostrador)} (${c.pedidos_mostrador})`,
+    metodos.length ? metodos.join(" · ") : "Sin cobros",
+  ].join("\n");
 }
 
 async function copiar(texto) {
@@ -120,6 +135,66 @@ function VentasPorHora({ horas }) {
   );
 }
 
+// App (el celu) contra mostrador (la caja)
+function PorCanal({ c }) {
+  const canales = [
+    { nombre: "App", bajada: "Comer adentro y take away", ...c.por_canal.find((x) => x.canal === "app") },
+    { nombre: "Mostrador", bajada: "Ventas en la caja", ...c.por_canal.find((x) => x.canal === "mostrador") },
+  ];
+  const max = Math.max(1, ...canales.map((x) => x.total));
+  return (
+    <ul className="grid gap-3">
+      {canales.map((x) => (
+        <li key={x.nombre} className="grid gap-1.5">
+          <div className="flex justify-between items-baseline gap-3">
+            <span>
+              <b className="font-semibold">{x.nombre}</b> <small className="text-tenue text-[12px]">{x.bajada}</small>
+            </span>
+            <b className="num font-bold text-[18px]">{precio(x.total)}</b>
+          </div>
+          <span className="block h-2 rounded-full bg-gris overflow-hidden">
+            <span className="block h-full bg-naranja rounded-full" style={{ width: `${(x.total / max) * 100}%` }} />
+          </span>
+          <small className="text-tenue text-[12px] num">
+            {cuantos(x.pedidos)}
+            {x.total !== x.vendido && ` · cobrado ${precio(x.vendido)}`}
+          </small>
+        </li>
+      ))}
+    </ul>
+  );
+}
+
+// Lo cobrado con cada medio de pago: lo que hay que tener en la caja, en el posnet, etc.
+function PorMetodo({ c }) {
+  const filas = Object.fromEntries(c.por_metodo.map((m) => [m.metodo, m]));
+  return (
+    <ul className="divide-y divide-gris">
+      {METODOS_CAJA.map((m) => {
+        const fila = filas[m.metodo] || { pedidos: 0, total: 0 };
+        return (
+          <li key={m.metodo} className={`flex justify-between items-baseline gap-3 py-2 text-[14px] ${fila.pedidos ? "" : "text-tenue"}`}>
+            <span>
+              {m.nombre} <small className="text-tenue num">· {fila.pedidos}</small>
+            </span>
+            <b className="num font-semibold">{precio(fila.total)}</b>
+          </li>
+        );
+      })}
+      <li className="flex justify-between items-baseline gap-3 pt-2.5 text-[15px]">
+        <b>Total cobrado</b>
+        <b className="num font-bold text-[18px]">{precio(c.vendido)}</b>
+      </li>
+      {c.efectivo_a_cobrar > 0 && (
+        <li className="flex justify-between items-baseline gap-3 pt-2 text-[13px] text-alerta border-t-0">
+          <span>Efectivo que falta cobrar</span>
+          <b className="num">{precio(c.efectivo_a_cobrar)}</b>
+        </li>
+      )}
+    </ul>
+  );
+}
+
 function MasVendidos({ productos }) {
   if (!productos.length) return <p className="text-tenue text-sm">Todavía no se vendió nada.</p>;
   const max = productos[0].cantidad;
@@ -161,7 +236,12 @@ function Historial({ fechaElegida, onElegir }) {
   return (
     <div className="grid gap-3">
       <div className="grid grid-cols-2 sm:grid-cols-3 gap-2">
-        <Cuadro titulo="Vendido en 30 días" valor={precio(datos.totales.vendido)} detalle={`MP ${precio(datos.totales.mercadopago)} · efectivo ${precio(datos.totales.efectivo_cobrado)}`} grande />
+        <Cuadro
+          titulo="Vendido en 30 días"
+          valor={precio(datos.totales.vendido)}
+          detalle={`App ${precio(datos.totales.vendido_app)} · Mostrador ${precio(datos.totales.vendido_mostrador)}`}
+          grande
+        />
         <Cuadro titulo="Pedidos" valor={datos.totales.pedidos} detalle={`${datos.totales.cancelados} cancelados`} />
       </div>
       <ul className="grid gap-1">
@@ -290,7 +370,7 @@ export default function Caja({ sesion }) {
       {textoManual && (
         <div className="mx-4 md:mx-6 mt-3 p-3 rounded-xl bg-carbon border border-linea grid gap-2">
           <small className="text-tenue">No pudimos copiarlo solo. Mantené apretado el texto y copialo:</small>
-          <textarea readOnly rows={2} className={`${claseInput} text-sm`} value={textoManual} onFocus={(e) => e.target.select()} />
+          <textarea readOnly rows={4} className={`${claseInput} text-sm`} value={textoManual} onFocus={(e) => e.target.select()} />
         </div>
       )}
 
@@ -304,16 +384,28 @@ export default function Caja({ sesion }) {
         ) : (
           <>
             <div className="grid grid-cols-2 md:grid-cols-4 gap-2.5">
-              <Cuadro grande titulo="Vendido" valor={precio(c.vendido)} detalle={`Mercado Pago ${precio(c.mercadopago)} · Efectivo ${precio(c.efectivo_cobrado)}`} />
+              <Cuadro grande titulo="Vendido" valor={precio(c.vendido)} detalle={`App ${precio(c.vendido_app)} · Mostrador ${precio(c.vendido_mostrador)}`} />
               <Cuadro titulo="Efectivo a cobrar" valor={precio(c.efectivo_a_cobrar)} alerta={c.efectivo_a_cobrar > 0} detalle={c.efectivo_a_cobrar > 0 ? "Pedidos sin cobrar" : "Todo cobrado"} />
               <Cuadro titulo="Pedidos" valor={c.pedidos} detalle={`Ticket promedio ${precio(c.ticket_promedio)}`} />
               <Cuadro titulo="Comer adentro" valor={modos.comer_adentro?.pedidos ?? 0} detalle={precio(modos.comer_adentro?.total ?? 0)} />
               <Cuadro titulo="Take away" valor={modos.take_away?.pedidos ?? 0} detalle={precio(modos.take_away?.total ?? 0)} />
+              <Cuadro titulo="Mostrador" valor={modos.mostrador?.pedidos ?? 0} detalle={precio(modos.mostrador?.total ?? 0)} />
               <Cuadro
                 titulo="Cancelados"
                 valor={c.cancelados}
                 detalle={c.mp_sin_pagar ? `+ ${c.mp_sin_pagar} de MP que no pagaron` : "Ninguno de MP sin pagar"}
               />
+            </div>
+
+            <div className="grid lg:grid-cols-2 gap-4 items-start">
+              <section className="bg-negro border border-gris rounded-2xl p-4 grid gap-3">
+                <h2 className="text-[24px]">Por canal</h2>
+                <PorCanal c={c} />
+              </section>
+              <section className="bg-negro border border-gris rounded-2xl p-4 grid gap-2">
+                <h2 className="text-[24px]">Por medio de pago</h2>
+                <PorMetodo c={c} />
+              </section>
             </div>
 
             <div className="grid lg:grid-cols-2 gap-4 items-start">

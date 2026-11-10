@@ -4,8 +4,10 @@ import Logo from "../componentes/Logo";
 import { NOMBRE_ROL, pantallasDe, useSalir } from "./sesion";
 
 // La barra de arriba de todo el panel: logo, pestañas según el rol, quién está y Salir.
-// En el celu las pestañas van en una fila aparte que se desliza de costado
-export default function Marco({ sesion, derecha, children, fondo = "bg-carbon" }) {
+// En el celu las pestañas van en una fila aparte que se desliza de costado.
+// lleno: en compu la pantalla ocupa justo el alto de la ventana (el mostrador,
+// con la carta y el ticket scrolleando cada uno por su lado)
+export default function Marco({ sesion, derecha, children, fondo = "bg-carbon", lleno = false }) {
   const salir = useSalir();
   const usuario = sesion.usuario;
   const pantallas = pantallasDe(usuario.rol);
@@ -43,8 +45,8 @@ export default function Marco({ sesion, derecha, children, fondo = "bg-carbon" }
   );
 
   return (
-    <div className={`min-h-dvh ${fondo}`}>
-      <header className="border-b border-gris bg-negro">
+    <div className={`min-h-dvh ${fondo} ${lleno ? "lg:h-dvh lg:flex lg:flex-col" : ""}`}>
+      <header className="flex-none border-b border-gris bg-negro">
         <div className="flex items-center gap-3 md:gap-6 px-4 md:px-6 py-3">
           <div className="flex-none">
             <Logo chico />

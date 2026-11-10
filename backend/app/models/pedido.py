@@ -12,12 +12,25 @@ from app.database import Base
 class ModoPedido(str, enum.Enum):
     comer_adentro = "comer_adentro"  # se lo llevan los chicos de BRUTO a la cancha
     take_away = "take_away"          # alguien de afuera pide y retira
-    # delivery lo sumamos cuando Renzo lo pida
+    mostrador = "mostrador"          # lo carga la cantina en la caja, ya cobrado
+    # el delivery no pasa por nosotros: lo hacen las apps
+
+
+# Los que puede elegir el cliente desde el celu. Mostrador es solo del panel
+MODOS_TIENDA = (ModoPedido.comer_adentro, ModoPedido.take_away)
 
 
 class MetodoPago(str, enum.Enum):
-    mercadopago = "mercadopago"
+    mercadopago = "mercadopago"      # Checkout Pro desde el celu (online)
     efectivo = "efectivo"
+    # Estos tres son solo del mostrador: el chico de la cantina cobra y lo marca
+    qr = "qr"                        # QR de Mercado Pago en la caja
+    tarjeta = "tarjeta"              # posnet
+    transferencia = "transferencia"
+
+
+METODOS_TIENDA = (MetodoPago.mercadopago, MetodoPago.efectivo)
+METODOS_MOSTRADOR = (MetodoPago.efectivo, MetodoPago.qr, MetodoPago.tarjeta, MetodoPago.transferencia)
 
 
 class EstadoPago(str, enum.Enum):
@@ -65,6 +78,7 @@ class Pedido(Base):
     # eso se valida en el schema
     ubicacion: Mapped[str | None] = mapped_column(String(120))
 
+    # En mostrador el nombre es opcional y no hay apellido ni teléfono: van vacíos ("")
     nombre: Mapped[str] = mapped_column(String(60))
     apellido: Mapped[str] = mapped_column(String(60))
     telefono: Mapped[str] = mapped_column(String(30))

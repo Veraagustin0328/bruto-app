@@ -82,8 +82,17 @@ function Comanda({ p, nuevo, ahora, onActualizado }) {
         <b className="font-display font-normal text-[36px] leading-none num">{numeroPedido(p.numero)}</b>
         <time className={`font-bold text-lg num ${tarde ? "text-alerta" : ""}`}>{reloj(segundos)}</time>
       </div>
-      <div className="px-4 pt-2.5 text-[13px] font-bold tracking-wider uppercase text-tenue">
-        {p.modo === "comer_adentro" ? `Adentro · ${p.ubicacion}` : `Take away · ${p.nombre}`}
+      <div className="px-4 pt-2.5 text-[13px] font-bold tracking-wider uppercase text-tenue flex items-center gap-2 flex-wrap">
+        {p.modo === "mostrador" ? (
+          <>
+            <span className="px-1.5 py-0.5 rounded bg-texto text-negro text-[11px]">Mostrador</span>
+            {p.nombre && <span className="text-texto">{p.nombre}</span>}
+          </>
+        ) : p.modo === "comer_adentro" ? (
+          `Adentro · ${p.ubicacion}`
+        ) : (
+          `Take away · ${p.nombre}`
+        )}
       </div>
       <ul className="px-4 pt-2 pb-3 grid gap-2.5 flex-1">
         {p.items.map((it, i) => (

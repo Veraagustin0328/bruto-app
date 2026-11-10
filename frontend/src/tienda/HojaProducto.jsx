@@ -4,7 +4,8 @@ import { topeOpcion, usaStepper } from "../lib/carta";
 import { precio } from "../lib/formato";
 import { Badge, FotoProducto } from "./Carta";
 
-// La hoja que sube desde abajo para armar el producto (pantalla 2 de la maqueta)
+// La hoja que sube desde abajo para armar el producto (pantalla 2 de la maqueta).
+// La usa también el mostrador (centrada: en tablet y compu va en el medio)
 
 function CabeceraGrupo({ grupo }) {
   let etiqueta = grupo.obligatorio ? "Obligatorio" : "Opcional";
@@ -86,7 +87,7 @@ function Opcion({ opcion, grupo, cantidad, producto, lleno, onCambiar }) {
   );
 }
 
-export default function HojaProducto({ producto, onCerrar, onAgregar }) {
+export default function HojaProducto({ producto, onCerrar, onAgregar, centrada = false }) {
   // { [opcion_id]: cantidad }
   const [elegidas, setElegidas] = useState({});
   const [nota, setNota] = useState("");
@@ -160,15 +161,24 @@ export default function HojaProducto({ producto, onCerrar, onAgregar }) {
   }
 
   return (
-    <div className="fixed inset-0 z-50 flex items-end justify-center" role="dialog" aria-modal="true" aria-label={producto.nombre}>
+    <div
+      className={`fixed inset-0 z-50 flex items-end justify-center ${centrada ? "md:items-center md:p-6" : ""}`}
+      role="dialog"
+      aria-modal="true"
+      aria-label={producto.nombre}
+    >
       <button
         type="button"
         aria-label="Cerrar"
         onClick={onCerrar}
         className="absolute inset-0 bg-black/70 animate-[aparecer_.2s_ease-out]"
       />
-      <div className="relative w-full max-w-[560px] max-h-[92dvh] flex flex-col bg-negro rounded-t-3xl overflow-hidden animate-[subir_.25s_ease-out]">
-        <div className="relative h-36 flex-none">
+      <div
+        className={`relative w-full max-w-[560px] max-h-[92dvh] flex flex-col bg-negro rounded-t-3xl overflow-hidden animate-[subir_.25s_ease-out] ${
+          centrada ? "md:rounded-3xl md:animate-[aparecer_.15s_ease-out] md:border md:border-gris" : ""
+        }`}
+      >
+        <div className={`relative flex-none ${centrada ? "h-24" : "h-36"}`}>
           <FotoProducto producto={producto} className="w-full h-full" />
           <button
             type="button"

@@ -51,14 +51,24 @@ def separador() -> Renglon:
     return Renglon("-" * ANCHO)
 
 
+# Cómo se pagó, como lo lee la cantina
+METODOS = {
+    "mercadopago": "Mercado Pago",
+    "efectivo": "Efectivo",
+    "qr": "QR Mercado Pago",
+    "tarjeta": "Tarjeta",
+    "transferencia": "Transferencia",
+}
+
+
 def armar_comanda(pedido: dict) -> list[Renglon]:
     r: list[Renglon] = []
-    mp = pedido["metodo_pago"] == "mercadopago"
     pagado = pedido["estado_pago"] == "aprobado"
+    metodo = METODOS.get(pedido["metodo_pago"], pedido["metodo_pago"])
 
     r.append(Renglon("BRUTO · FOOD & GRILL", negrita=True, centrado=True))
     cuando = fecha_local(pedido["created_at"]).strftime("%d/%m %H:%M")
-    r.append(Renglon(f"{cuando} · {'Mercado Pago' if mp else 'Efectivo'}", centrado=True))
+    r.append(Renglon(f"{cuando} · {metodo}", centrado=True))
     r.append(separador())
     r.append(Renglon(f"COMANDA #{pedido['numero']:03d}", negrita=True, grande=True, centrado=True))
 
@@ -68,10 +78,18 @@ def armar_comanda(pedido: dict) -> list[Renglon]:
         r.append(Renglon("COMER ADENTRO", negrita=True, invertido=True, centrado=True))
         for linea in partir((pedido.get("ubicacion") or "").upper(), ANCHO // 2):
             r.append(Renglon(linea, negrita=True, grande=True, invertido=True, centrado=True))
+    elif pedido["modo"] == "mostrador":
+        # Venta en la caja: el nombre (si lo dio) bien grande, para cantarlo
+        r.append(Renglon("MOSTRADOR", negrita=True, invertido=True, centrado=True))
+        if pedido.get("nombre"):
+            for linea in partir(pedido["nombre"].upper(), ANCHO // 2):
+                r.append(Renglon(linea, negrita=True, grande=True, invertido=True, centrado=True))
     else:
         r.append(Renglon("TAKE AWAY · RETIRA EN LA CANTINA", negrita=True, invertido=True, centrado=True))
 
-    r.append(Renglon(f"{pedido['nombre']} {pedido['apellido']}"))
+    nombre = f"{pedido.get('nombre') or ''} {pedido.get('apellido') or ''}".strip()
+    if nombre and pedido["modo"] != "mostrador":
+        r.append(Renglon(nombre))
     if pedido.get("telefono"):
         r.append(Renglon(f"Tel {telefono(pedido['telefono'])}"))
     r.append(separador())
