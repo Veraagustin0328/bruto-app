@@ -351,7 +351,16 @@ export default function Tienda() {
   if (paso === "modo" || !eleccion) {
     return (
       <div className="max-w-[560px] mx-auto min-h-dvh">
-        <ElegirModo cabecera={cabecera} estado={estado} onElegir={alElegirModo} />
+        <ElegirModo
+          cabecera={
+            <>
+              {cabecera}
+              <MisPedidos />
+            </>
+          }
+          estado={estado}
+          onElegir={alElegirModo}
+        />
         {intro}
       </div>
     );
