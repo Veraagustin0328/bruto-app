@@ -84,7 +84,7 @@ def test_estado_abierto(client, db, horario_inicial, monkeypatch):
     assert r.status_code == 200
     assert r.json() == {
         "abierto": True, "pausado": False, "acepta_pedidos": True, "mensaje": None,
-        "link_delivery": None,
+        "apps_delivery": [],
         "horario_hoy": {"dia_semana": 0, "abierto": True, "abre": "18:00:00", "cierra": "00:30:00"},
     }
 
@@ -143,21 +143,11 @@ def test_ver_y_editar_config(client, admin, horario_inicial):
     r = client.get("/api/config", headers=h).json()
     assert r["pedidos_pausados"] is False and len(r["horarios"]) == 7
 
-    r = client.patch("/api/config", json={"link_pedidosya": " https://www.pedidosya.com.ar/bruto "}, headers=h).json()
-    assert r["link_pedidosya"] == "https://www.pedidosya.com.ar/bruto"
-    assert client.get("/api/tienda/estado").json()["link_delivery"] == "https://www.pedidosya.com.ar/bruto"
-
-    # Mandar otra cosa no borra el link; mandarlo en null sí
     r = client.patch("/api/config", json={"mensaje_cerrado": "Cerrado, volvé a la noche"}, headers=h).json()
-    assert r["link_pedidosya"] == "https://www.pedidosya.com.ar/bruto"
     assert r["mensaje_cerrado"] == "Cerrado, volvé a la noche"
-    r = client.patch("/api/config", json={"link_pedidosya": None}, headers=h).json()
-    assert r["link_pedidosya"] is None
-
-
-def test_link_tiene_que_ser_https(client, admin):
-    r = client.patch("/api/config", json={"link_pedidosya": "pedidosya.com/bruto"}, headers=headers(admin))
-    assert r.status_code == 422
+    # Mandar null no borra nada
+    r = client.patch("/api/config", json={"mensaje_cerrado": None}, headers=h).json()
+    assert r["mensaje_cerrado"] == "Cerrado, volvé a la noche"
 
 
 def semana(abre="18:00", cierra="00:30", **cambios):

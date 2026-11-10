@@ -39,29 +39,64 @@ class HorariosIn(BaseModel):
         return v
 
 
+MAX_APPS_DELIVERY = 10
+
+
+class AppDeliveryOut(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+
+    nombre: str  # "PedidosYa", "Rappi"...
+    link: str  # la tienda de BRUTO en esa app
+
+
+class AppDeliveryIn(BaseModel):
+    nombre: str = Field(min_length=1, max_length=40)
+    link: str = Field(max_length=500)
+
+    @field_validator("nombre")
+    @classmethod
+    def limpiar_nombre(cls, v: str):
+        v = " ".join(v.split())
+        if not v:
+            raise ValueError("Ponele un nombre a la app")
+        return v
+
+    @field_validator("link")
+    @classmethod
+    def validar_link(cls, v: str):
+        v = v.strip()
+        if not v.startswith("https://") or len(v) <= len("https://"):
+            raise ValueError("El link tiene que empezar con https://")
+        return v
+
+
+class AppsDeliveryIn(BaseModel):
+    # La lista entera, en el orden en que se muestran. Lista vacía = sin delivery
+    apps: list[AppDeliveryIn] = Field(max_length=MAX_APPS_DELIVERY)
+
+    @field_validator("apps")
+    @classmethod
+    def sin_repetir(cls, v):
+        nombres = [a.nombre.lower() for a in v]
+        if len(nombres) != len(set(nombres)):
+            raise ValueError("Hay dos apps con el mismo nombre")
+        return v
+
+
 class ConfigOut(BaseModel):
     model_config = ConfigDict(from_attributes=True)
 
-    link_pedidosya: str | None
     pedidos_pausados: bool
     mensaje_cerrado: str
     mensaje_pausado: str
+    apps_delivery: list[AppDeliveryOut] = []
     horarios: list[HorarioOut] = []
 
 
 class ConfigCambios(BaseModel):
-    link_pedidosya: str | None = Field(default=None, max_length=500)
     pedidos_pausados: bool | None = None
     mensaje_cerrado: str | None = Field(default=None, min_length=3, max_length=300)
     mensaje_pausado: str | None = Field(default=None, min_length=3, max_length=300)
-
-    @field_validator("link_pedidosya")
-    @classmethod
-    def validar_link(cls, v):
-        v = (v or "").strip()
-        if v and not v.startswith("https://"):
-            raise ValueError("El link tiene que empezar con https://")
-        return v or None
 
 
 class EstadoTienda(BaseModel):
@@ -70,7 +105,7 @@ class EstadoTienda(BaseModel):
     pausado: bool  # Renzo pausó los pedidos
     acepta_pedidos: bool  # abierto y no pausado
     mensaje: str | None  # para mostrar si no acepta pedidos
-    link_delivery: str | None  # PedidosYa, vacío hasta que Renzo lo pase
+    apps_delivery: list[AppDeliveryOut]  # PedidosYa y las que cargue Renzo. Vacía = no hay delivery
     horario_hoy: HorarioOut | None
 
 

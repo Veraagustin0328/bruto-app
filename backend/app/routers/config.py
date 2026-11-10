@@ -1,4 +1,4 @@
-"""Configuración de la cantina: horario, pausa, mensajes y link de delivery.
+"""Configuración de la cantina: horario, pausa, mensajes y apps de delivery.
 
 Todo solo admin, salvo pausar y despausar los pedidos, que también lo hace la
 cantina (si a la noche Renzo no está y la cocina explota, lo tienen que poder frenar).
@@ -10,7 +10,7 @@ from sqlalchemy.orm import Session
 from app.database import get_db
 from app.deps import requiere_rol
 from app.models import Horario, Rol, Usuario
-from app.schemas.config import ConfigCambios, ConfigOut, HorariosIn, PausaIn, PausaOut
+from app.schemas.config import AppsDeliveryIn, ConfigCambios, ConfigOut, HorariosIn, PausaIn, PausaOut
 from app.services import config as srv
 from app.ws import avisar_config
 
@@ -24,6 +24,7 @@ def armar(db: Session) -> ConfigOut:
     config = srv.obtener_config(db)
     salida = ConfigOut.model_validate(config)
     salida.horarios = srv.horarios(db)
+    salida.apps_delivery = srv.apps_delivery(db)
     return salida
 
 
@@ -40,8 +41,7 @@ def editar_config(
     config = srv.obtener_config(db)
     for campo in cambios.model_fields_set:
         valor = getattr(cambios, campo)
-        # El link se puede borrar mandando null; lo demás, null = no tocar
-        if valor is None and campo != "link_pedidosya":
+        if valor is None:  # null = no tocar
             continue
         setattr(config, campo, valor.strip() if isinstance(valor, str) else valor)
     db.commit()
@@ -61,6 +61,17 @@ def cambiar_horarios(
         h.abierto, h.abre, h.cierra = dia.abierto, dia.abre, dia.cierra
         db.add(h)
     db.commit()
+    avisos.add_task(avisar_config)
+    return armar(db)
+
+
+@router.put("/delivery", response_model=ConfigOut)
+def cambiar_delivery(
+    datos: AppsDeliveryIn, avisos: BackgroundTasks,
+    db: Session = Depends(get_db), _: Usuario = Depends(solo_admin),
+):
+    # La lista entera de apps de delivery, en orden. [] = la tienda dice que no hay delivery
+    srv.cambiar_apps_delivery(db, datos.apps)
     avisos.add_task(avisar_config)
     return armar(db)
 

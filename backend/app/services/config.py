@@ -6,7 +6,7 @@ from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from app.config import settings
-from app.models.config import Configuracion, Horario
+from app.models.config import AppDelivery, Configuracion, Horario
 
 
 def ahora_local() -> datetime:
@@ -27,6 +27,21 @@ def obtener_config(db: Session) -> Configuracion:
 
 def horarios(db: Session) -> list[Horario]:
     return list(db.scalars(select(Horario).order_by(Horario.dia_semana)))
+
+
+def apps_delivery(db: Session) -> list[AppDelivery]:
+    return list(db.scalars(select(AppDelivery).order_by(AppDelivery.orden, AppDelivery.id)))
+
+
+def cambiar_apps_delivery(db: Session, apps: list) -> list[AppDelivery]:
+    # Se reemplaza la lista entera (como el horario): lo que Renzo ve al guardar es lo que queda
+    for vieja in apps_delivery(db):
+        db.delete(vieja)
+    db.flush()
+    for orden, app in enumerate(apps):
+        db.add(AppDelivery(nombre=app.nombre, link=app.link, orden=orden))
+    db.commit()
+    return apps_delivery(db)
 
 
 def _dentro(h: Horario, dia: int, hora: time) -> bool:
@@ -80,7 +95,7 @@ def estado_tienda(db: Session, ahora: datetime | None = None) -> dict:
         "pausado": pausado,
         "acepta_pedidos": abierto and not pausado,
         "mensaje": mensaje,
-        "link_delivery": config.link_pedidosya or None,
+        "apps_delivery": apps_delivery(db),
         "horario_hoy": h if h and h.abierto else None,
     }
 

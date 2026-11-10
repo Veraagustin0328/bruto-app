@@ -14,7 +14,6 @@ class Configuracion(Base):
     __tablename__ = "configuracion"
 
     id: Mapped[int] = mapped_column(primary_key=True)
-    link_pedidosya: Mapped[str | None] = mapped_column(String(500))
 
     # El botón de pánico para cuando la cocina está desbordada
     pedidos_pausados: Mapped[bool] = mapped_column(Boolean, default=False)
@@ -33,3 +32,14 @@ class Horario(Base):
     abierto: Mapped[bool] = mapped_column(Boolean, default=True)  # false = ese día no abre
     abre: Mapped[time] = mapped_column(Time)
     cierra: Mapped[time] = mapped_column(Time)
+
+
+class AppDelivery(Base):
+    # Cada app de delivery donde está BRUTO (PedidosYa, Rappi...). El botón
+    # "Delivery" de la tienda muestra una por una. El delivery no pasa por nosotros
+    __tablename__ = "apps_delivery"
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    nombre: Mapped[str] = mapped_column(String(40))
+    link: Mapped[str] = mapped_column(String(500))
+    orden: Mapped[int] = mapped_column(Integer, default=0)

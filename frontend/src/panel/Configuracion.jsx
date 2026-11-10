@@ -7,7 +7,7 @@ import Marco from "./Marco";
 import Pausa from "./Pausa";
 import useEventosPanel from "./useEventosPanel";
 
-// Configuración (solo admin): pausa, horario de cada día, mensajes y link de PedidosYa
+// Configuración (solo admin): pausa, horario de cada día, mensajes y apps de delivery
 
 const DIAS = ["Lunes", "Martes", "Miércoles", "Jueves", "Viernes", "Sábado", "Domingo"];
 
@@ -177,6 +177,128 @@ function CampoGuardable({ etiqueta, id, valor, ayuda, multilinea = false, placeh
   );
 }
 
+const MAX_APPS = 10; // lo mismo que acepta el backend
+
+// Las apps de delivery: Renzo las agrega, edita y borra. Se guardan todas juntas
+function AppsDelivery({ inicial, onGuardado, avisar }) {
+  const [apps, setApps] = useState(() => inicial.map((a, i) => ({ ...a, id: i })));
+  const [guardando, setGuardando] = useState(false);
+  const [error, setError] = useState(null);
+  const [errores, setErrores] = useState({});
+  const firma = (lista) => JSON.stringify(lista.map((a) => [a.nombre.trim(), a.link.trim()]));
+  const sinCambios = firma(apps) === firma(inicial);
+
+  const cambiar = (id, cambios) => {
+    setApps((as) => as.map((a) => (a.id === id ? { ...a, ...cambios } : a)));
+    setErrores((e) => ({ ...e, [id]: null }));
+  };
+  const mover = (i, delta) =>
+    setApps((as) => {
+      const sig = [...as];
+      [sig[i], sig[i + delta]] = [sig[i + delta], sig[i]];
+      return sig;
+    });
+
+  async function guardar() {
+    const e = {};
+    const vistos = new Set();
+    for (const a of apps) {
+      const nombre = a.nombre.trim();
+      const link = a.link.trim();
+      if (!nombre) e[a.id] = "Ponele un nombre";
+      else if (vistos.has(nombre.toLowerCase())) e[a.id] = "Ya hay otra app con este nombre";
+      else if (!/^https:\/\/.+/.test(link)) e[a.id] = "El link tiene que empezar con https://";
+      vistos.add(nombre.toLowerCase());
+    }
+    setErrores(e);
+    if (Object.values(e).some(Boolean)) return;
+
+    setGuardando(true);
+    setError(null);
+    try {
+      onGuardado(await api.delivery(apps.map((a) => ({ nombre: a.nombre.trim(), link: a.link.trim() }))));
+      avisar(apps.length ? "Apps de delivery guardadas" : "Listo: la tienda dice que no hay delivery");
+    } catch (err) {
+      setError(err.message);
+    } finally {
+      setGuardando(false);
+    }
+  }
+
+  return (
+    <>
+      {apps.length === 0 ? (
+        <p className="text-tenue text-sm rounded-xl bg-carbon px-3 py-3">No hay ninguna app cargada: el botón Delivery de la tienda dice que por ahora no hay delivery.</p>
+      ) : (
+        <ul className="grid gap-2">
+          {apps.map((a, i) => (
+            <li key={a.id} className="rounded-xl bg-carbon p-3 grid gap-2">
+              <div className="grid grid-cols-[1fr_auto] gap-2 items-end">
+                <Campo etiqueta="Nombre" id={`app-nombre-${a.id}`}>
+                  <input id={`app-nombre-${a.id}`} className={`${claseInput} py-2`} maxLength={40} placeholder="PedidosYa" value={a.nombre} onChange={(e) => cambiar(a.id, { nombre: e.target.value })} />
+                </Campo>
+                <div className="flex gap-1 pb-0.5">
+                  <Boton secundario disabled={i === 0} onClick={() => mover(i, -1)} aria-label={`Subir ${a.nombre || "app"}`}>
+                    ↑
+                  </Boton>
+                  <Boton secundario disabled={i === apps.length - 1} onClick={() => mover(i, 1)} aria-label={`Bajar ${a.nombre || "app"}`}>
+                    ↓
+                  </Boton>
+                  <Boton peligro onClick={() => setApps((as) => as.filter((x) => x.id !== a.id))} aria-label={`Borrar ${a.nombre || "app"}`}>
+                    Borrar
+                  </Boton>
+                </div>
+              </div>
+              <Campo etiqueta="Link de la tienda de BRUTO en la app" id={`app-link-${a.id}`} error={errores[a.id]}>
+                <input
+                  id={`app-link-${a.id}`}
+                  type="url"
+                  inputMode="url"
+                  className={`${claseInput} py-2`}
+                  maxLength={500}
+                  placeholder="https://www.pedidosya.com.ar/restaurantes/mendoza/bruto..."
+                  value={a.link}
+                  aria-invalid={!!errores[a.id]}
+                  onChange={(e) => cambiar(a.id, { link: e.target.value })}
+                />
+              </Campo>
+              {/^https:\/\/.+/.test(a.link.trim()) && (
+                <a href={a.link.trim()} target="_blank" rel="noopener noreferrer" className="text-naranja text-[13px] font-semibold justify-self-start">
+                  Probar el link ↗
+                </a>
+              )}
+            </li>
+          ))}
+        </ul>
+      )}
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <Boton
+          secundario
+          disabled={apps.length >= MAX_APPS}
+          onClick={() => setApps((as) => [...as, { id: Date.now(), nombre: as.length ? "" : "PedidosYa", link: "" }])}
+        >
+          + Agregar app
+        </Boton>
+        {!sinCambios && (
+          <div className="flex gap-2">
+            <Boton secundario disabled={guardando} onClick={() => {
+              setApps(inicial.map((x, j) => ({ ...x, id: j })));
+              setErrores({});
+              setError(null);
+            }}>
+              Deshacer
+            </Boton>
+            <Boton grande disabled={guardando} onClick={guardar}>
+              {guardando ? "Guardando..." : "Guardar apps"}
+            </Boton>
+          </div>
+        )}
+      </div>
+      {error && <p className="p-3 rounded-xl bg-naranja/15 text-naranja text-sm">{error}</p>}
+    </>
+  );
+}
+
 export default function Configuracion({ sesion }) {
   const [datos, setDatos] = useState(null);
   const [error, setError] = useState(null);
@@ -234,25 +356,19 @@ export default function Configuracion({ sesion }) {
             )}
           </Tarjeta>
 
-          <Tarjeta titulo="Delivery" bajada="El botón de Delivery de la tienda abre este link. Vacío = la tienda dice que el delivery viene pronto.">
+          <Tarjeta titulo="Delivery" bajada="El botón Delivery de la tienda muestra una por una estas apps, en este orden. El delivery no pasa por nuestro sistema.">
             {!datos ? (
               <Esqueleto alto="h-16" />
             ) : (
-              <>
-                <CampoGuardable
-                  etiqueta="Link de la tienda de BRUTO en PedidosYa"
-                  id="link-pya"
-                  placeholder="https://www.pedidosya.com.ar/restaurantes/mendoza/bruto..."
-                  valor={datos.link_pedidosya}
-                  ayuda="Tiene que empezar con https://"
-                  onGuardar={guardar("link_pedidosya", "Link de PedidosYa guardado")}
-                />
-                {datos.link_pedidosya && (
-                  <a href={datos.link_pedidosya} target="_blank" rel="noopener noreferrer" className="text-naranja text-sm font-semibold justify-self-start">
-                    Probar el link ↗
-                  </a>
-                )}
-              </>
+              <AppsDelivery
+                key={JSON.stringify(datos.apps_delivery)}
+                inicial={datos.apps_delivery}
+                onGuardado={(r) => {
+                  setDatos(r);
+                  setVersion((v) => v + 1);
+                }}
+                avisar={avisar}
+              />
             )}
           </Tarjeta>
         </div>

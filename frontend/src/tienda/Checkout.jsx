@@ -2,20 +2,15 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { useNavigate } from "react-router-dom";
 import { pagos, tienda } from "../api";
 import { Campo, Radio, Stepper, claseInput } from "../componentes/Controles";
-import { CANCHAS, LINK_PEDIDOSYA } from "../config";
 import { CLAVES, local, sesion } from "../lib/almacen";
 import { llaveDelIntento, olvidarIntento } from "../lib/llave";
 import { recordarPedido } from "../lib/misPedidos";
 import { precio, textoOpciones } from "../lib/formato";
 import { useCarrito } from "./carrito";
+import { MODOS } from "./ElegirModo";
 
-// Pantallas 3 y 4 de la maqueta: "Tu pedido" (dónde lo comés) y "Tus datos" (y pago)
-
-const MODOS = [
-  { id: "comer_adentro", nombre: "Comer adentro", bajada: "Te lo llevamos" },
-  { id: "take_away", nombre: "Take away", bajada: "Retirás en la cantina" },
-  { id: "delivery", nombre: "Delivery", bajada: "Por PedidosYa" },
-];
+// Pantallas 3 y 4 de la maqueta: "Tu pedido" y "Tus datos" (y pago).
+// Dónde lo come ya lo eligió antes de la carta: acá se muestra y se puede cambiar
 
 function Volver({ titulo, onVolver }) {
   return (
@@ -122,15 +117,48 @@ function leerBorrador() {
   return sesion.leer(CLAVES.borrador, {}) || {};
 }
 
-export default function Checkout({ paso, irA, donde, estadoTienda }) {
+// "Comer adentro · Te lo llevamos a Cancha 3 · Cambiar"
+function Eleccion({ eleccion, onCambiar }) {
+  if (!eleccion) {
+    return (
+      <div role="alert" className="flex items-center justify-between gap-3 p-3.5 rounded-xl bg-carbon border border-naranja">
+        <span className="text-sm">Todavía no elegiste dónde lo comés</span>
+        <button type="button" onClick={onCambiar} className="flex-none px-3.5 py-2 rounded-lg bg-naranja text-white text-[13px] font-semibold">
+          Elegir
+        </button>
+      </div>
+    );
+  }
+  const adentro = eleccion.modo === "comer_adentro";
+  return (
+    <div className="flex items-center justify-between gap-3 p-3.5 rounded-xl bg-carbon border border-linea">
+      <span className="min-w-0 leading-tight">
+        <b className="block font-display font-normal text-[24px] tracking-wide">{MODOS[eleccion.modo].nombre}</b>
+        <small className="block text-tenue text-[13px] mt-0.5 break-words">
+          {adentro ? (
+            <>
+              Te lo llevamos a <b className="text-texto font-semibold">{eleccion.ubicacion}</b>
+            </>
+          ) : (
+            "Te avisamos acá cuando esté listo y lo retirás por la cantina"
+          )}
+        </small>
+      </span>
+      <button type="button" onClick={onCambiar} className="flex-none px-3.5 py-2 rounded-lg bg-gris text-[13px] font-semibold">
+        Cambiar
+      </button>
+    </div>
+  );
+}
+
+export default function Checkout({ paso, irA, eleccion, onCambiarModo, estadoTienda }) {
   const navigate = useNavigate();
   const { items, total, vaciar, repasar, conProblema } = useCarrito();
   const [borrador] = useState(leerBorrador);
   const guardados = local.leer(CLAVES.datos, {}) || {};
 
-  const [modo, setModo] = useState(borrador.modo || "comer_adentro");
-  // Si vino del QR de una cancha, gana el QR
-  const [ubicacion, setUbicacion] = useState(donde || borrador.ubicacion || "");
+  const modo = eleccion?.modo || null;
+  const ubicacion = modo === "comer_adentro" ? eleccion.ubicacion : null;
   const [nombre, setNombre] = useState(borrador.nombre ?? guardados.nombre ?? "");
   const [apellido, setApellido] = useState(borrador.apellido ?? guardados.apellido ?? "");
   const [telefono, setTelefono] = useState(borrador.telefono ?? guardados.telefono ?? "");
@@ -142,8 +170,8 @@ export default function Checkout({ paso, irA, donde, estadoTienda }) {
   const enviandoRef = useRef(false); // para que dos toques rápidos no manden dos pedidos
 
   useEffect(() => {
-    sesion.guardar(CLAVES.borrador, { modo, ubicacion, nombre, apellido, telefono, metodo });
-  }, [modo, ubicacion, nombre, apellido, telefono, metodo]);
+    sesion.guardar(CLAVES.borrador, { nombre, apellido, telefono, metodo });
+  }, [nombre, apellido, telefono, metodo]);
 
   useEffect(() => {
     window.scrollTo(0, 0);
@@ -166,22 +194,21 @@ export default function Checkout({ paso, irA, donde, estadoTienda }) {
     revisarCarta();
   }, [paso, revisarCarta]);
 
-  const linkDelivery = estadoTienda?.link_delivery || LINK_PEDIDOSYA;
   const cerrada = estadoTienda && !estadoTienda.acepta_pedidos;
   const textoCerrada = estadoTienda?.abierto && estadoTienda?.pausado ? "PEDIDOS EN PAUSA" : "CANTINA CERRADA";
 
   function continuar() {
-    if (cerrada || conProblema.length) return;
-    const e = {};
-    if (modo === "comer_adentro" && ubicacion.trim().length < 3) {
-      e.ubicacion = "Decinos dónde estás así te lo llevamos";
-    }
-    setErrores(e);
-    if (!Object.keys(e).length) irA("datos");
+    if (cerrada || conProblema.length || !modo) return;
+    irA("datos");
   }
 
   async function confirmar() {
     if (enviandoRef.current) return;
+    // Sin dónde lo come no se puede mandar (ej: entró directo con un link a ?paso=datos)
+    if (!modo) {
+      irA("pedido");
+      return;
+    }
     const e = {};
     if (nombre.trim().length < 2) e.nombre = "Poné tu nombre";
     if (apellido.trim().length < 2) e.apellido = "Poné tu apellido";
@@ -199,7 +226,7 @@ export default function Checkout({ paso, irA, donde, estadoTienda }) {
       // Misma llave mientras no entre: si se cortó la señal y reintenta, no se duplica
       pedido = await tienda.crearPedido({
         modo,
-        ubicacion: modo === "comer_adentro" ? ubicacion.trim() : null,
+        ubicacion,
         nombre: nombre.trim(),
         apellido: apellido.trim(),
         telefono: telefono.trim(),
@@ -289,107 +316,25 @@ export default function Checkout({ paso, irA, donde, estadoTienda }) {
           )}
 
           <Pregunta>¿Dónde lo comés?</Pregunta>
-          <div role="radiogroup" aria-label="Dónde lo comés" className="grid grid-cols-3 gap-1 p-1 rounded-xl bg-carbon border border-linea">
-            {MODOS.map((m) => (
-              <button
-                key={m.id}
-                type="button"
-                role="radio"
-                aria-checked={modo === m.id}
-                onClick={() => {
-                  setModo(m.id);
-                  setErrores({});
-                }}
-                className={`text-center px-1 py-2.5 rounded-lg font-semibold text-[13px] leading-tight ${
-                  modo === m.id ? "bg-naranja text-white" : "text-tenue"
-                }`}
-              >
-                {m.nombre}
-                <small className={`block font-normal text-[10.5px] mt-0.5 ${modo === m.id ? "text-white/85" : ""}`}>{m.bajada}</small>
-              </button>
-            ))}
-          </div>
+          <Eleccion eleccion={eleccion} onCambiar={onCambiarModo} />
 
-          {modo === "comer_adentro" && (
-            <>
-              <Campo etiqueta="¿Dónde estás?" id="ubicacion" error={errores.ubicacion}>
-                <input
-                  id="ubicacion"
-                  className={claseInput}
-                  placeholder="Ej: frente a la cancha 3"
-                  maxLength={120}
-                  autoComplete="off"
-                  value={ubicacion}
-                  aria-invalid={!!errores.ubicacion}
-                  onChange={(e) => setUbicacion(e.target.value)}
-                />
-              </Campo>
-              <div className="flex gap-2 flex-wrap">
-                {CANCHAS.map((c) => (
-                  <button
-                    key={c}
-                    type="button"
-                    onClick={() => {
-                      setUbicacion(c);
-                      setErrores({});
-                    }}
-                    className={`px-3.5 py-1.5 rounded-full border text-[13px] ${
-                      ubicacion.trim().toLowerCase() === c.toLowerCase()
-                        ? "bg-naranja border-naranja text-white font-semibold"
-                        : "border-linea text-tenue"
-                    }`}
-                  >
-                    {c}
-                  </button>
-                ))}
-              </div>
-              <p className="text-tenue text-xs">Escribilo corto, como se lo dirías a un amigo. Los botones lo completan solos.</p>
-            </>
-          )}
+          <Total total={total} />
 
-          {modo === "take_away" && (
-            <p className="text-tenue text-sm">Te avisamos acá cuando esté listo y lo retirás por la cantina.</p>
-          )}
-
-          {modo === "delivery" && (
-            <div className="p-4 rounded-xl bg-carbon border border-linea grid gap-3">
-              <p className="text-sm">
-                El delivery lo hacemos por <b>PedidosYa</b>. Tocá el botón y pedí desde la tienda de BRUTO en la app.
-              </p>
-              {linkDelivery ? (
-                <a
-                  href={linkDelivery}
-                  target="_blank"
-                  rel="noopener noreferrer"
-                  className="text-center rounded-xl py-3 font-bold text-sm bg-[#FA0050] text-white"
-                >
-                  PEDIR POR PEDIDOSYA
-                </a>
-              ) : (
-                <p className="text-tenue text-xs">Muy pronto vas a poder pedir delivery. Por ahora podés pedir take away y retirarlo.</p>
-              )}
-            </div>
-          )}
-
-          {modo !== "delivery" && <Total total={total} />}
-
-          {modo !== "delivery" && cerrada && (
+          {cerrada && (
             <p role="alert" className="p-3 rounded-xl bg-alerta/15 text-alerta text-sm">
               {estadoTienda.mensaje || "Ahora no estamos tomando pedidos"} Tu pedido queda guardado acá.
             </p>
           )}
-          {modo !== "delivery" && !cerrada && conProblema.length > 0 && (
+          {!cerrada && conProblema.length > 0 && (
             <p role="alert" className="p-3 rounded-xl bg-naranja/15 text-naranja text-sm">
               Hay {conProblema.length === 1 ? "algo" : "cosas"} en tu pedido que hoy no tenemos. Sacalo para seguir.
             </p>
           )}
         </div>
 
-        {modo !== "delivery" && (
-          <BotonFijo onClick={continuar} disabled={cerrada || conProblema.length > 0}>
-            {cerrada ? textoCerrada : "CONTINUAR"}
-          </BotonFijo>
-        )}
+        <BotonFijo onClick={continuar} disabled={cerrada || conProblema.length > 0 || !modo}>
+          {cerrada ? textoCerrada : !modo ? "ELEGÍ DÓNDE LO COMÉS" : "CONTINUAR"}
+        </BotonFijo>
       </div>
     );
   }
@@ -400,6 +345,7 @@ export default function Checkout({ paso, irA, donde, estadoTienda }) {
     <div className="min-h-dvh flex flex-col">
       <Volver titulo="Tus datos" onVolver={() => irA("pedido")} />
       <div className="flex-1 px-4 flex flex-col gap-3">
+        <Eleccion eleccion={eleccion} onCambiar={onCambiarModo} />
         <div className="grid grid-cols-2 gap-2">
           <Campo etiqueta="Nombre" id="nombre" error={errores.nombre}>
             <input id="nombre" className={claseInput} autoComplete="given-name" maxLength={60} value={nombre} aria-invalid={!!errores.nombre} onChange={(e) => setNombre(e.target.value)} />

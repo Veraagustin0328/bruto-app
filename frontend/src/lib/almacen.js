@@ -38,4 +38,5 @@ export const CLAVES = {
   borrador: "bruto.checkout", // lo que va cargando en el checkout (sessionStorage)
   intro: "bruto.intro",
   intento: "bruto.intento", // Idempotency-Key del checkout en curso
+  modo: "bruto.modo", // lo que eligió en "¿Dónde lo comés?" (sessionStorage)
 };

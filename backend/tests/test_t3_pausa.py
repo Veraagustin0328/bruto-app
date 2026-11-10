@@ -61,5 +61,5 @@ def test_pausar_avisa_a_los_paneles(client, cantina, cocina):
 
 def test_cambiar_config_avisa_a_los_paneles(client, admin, cantina):
     with ws_panel(client, cantina) as ws:
-        client.patch("/api/config", json={"link_pedidosya": "https://pedidosya.com.ar/bruto"}, headers=headers(admin))
+        client.patch("/api/config", json={"mensaje_cerrado": "Cerrado, volvé a la noche"}, headers=headers(admin))
         assert ws.receive_json() == {"evento": "config_actualizada"}

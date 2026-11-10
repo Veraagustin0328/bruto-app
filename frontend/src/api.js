@@ -64,7 +64,8 @@ const CAMPOS = {
   descripcion: "la descripción",
   etiqueta: "la etiqueta",
   porcentaje: "el porcentaje",
-  link_pedidosya: "el link de PedidosYa",
+  link: "el link",
+  apps: "las apps de delivery",
   mensaje_cerrado: "el mensaje de cerrado",
   mensaje_pausado: "el mensaje de pausa",
   mensaje: "el mensaje",
@@ -228,12 +229,14 @@ export const carta = {
   aplicarAumento: (datos) => post("/api/carta/aumento/aplicar", datos),
 };
 
-// ---------- configuración: horario, pausa, link de PedidosYa ----------
+// ---------- configuración: horario, pausa, apps de delivery ----------
 
 export const config = {
   ver: () => conToken("/api/config"),
   editar: (cambios) => patch("/api/config", cambios),
   horarios: (dias) => put("/api/config/horarios", { dias }),
+  // La lista entera de apps de delivery ({ nombre, link }), en orden
+  delivery: (apps) => put("/api/config/delivery", { apps }),
   // La pausa la puede tocar también la cantina
   pausa: () => conToken("/api/config/pausa"),
   pausar: (pausado) => put("/api/config/pausa", { pausado }),
