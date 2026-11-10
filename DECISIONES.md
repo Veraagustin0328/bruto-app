@@ -466,3 +466,116 @@ npm run dev
 Lo que sigue dependiendo de Renzo (no se tocó): canchas para los QR, horario real, link de PedidosYa, precio de la opción veggie, datos de la ticketera y la cuenta de MP de producción. Todo eso ahora se carga desde el panel salvo las canchas (`src/config.js`), la ticketera y MP (`.env`).
 
 Nota que sigue igual: las migraciones usan `now()` de Postgres, así que una SQLite armada con `alembic upgrade` no deja crear pedidos (no afecta a Postgres ni a los tests). Para probar el front armé la base con `create_all`, como en la tarea 2.
+
+---
+
+# Cambios de Renzo
+
+Todo en la rama `cambios-renzo`, creada desde `main`. No hubo push ni deploy, no se tocó el `.env` ni tu base de Docker (`bruto-db`). Para probar usé una SQLite aparte en una carpeta temporal y, para las migraciones, un Postgres 16 descartable en otro puerto (5441) que borré al terminar.
+
+## Qué quedó hecho
+
+| Paso | Estado | Commit |
+|---|---|---|
+| 1. Primero "¿dónde lo comés?", después la carta | Hecho (backend con migración + front + Configuración) | `97b18c7` y `5491400` |
+| 2. Venta mostrador | Hecho (backend con migración + pantalla + panel, cocina, caja y comanda) | `50efd9e` |
+
+No quedó nada trabado.
+
+## Tests
+
+**355 tests, pasan todos** (eran 307: saqué uno que probaba el `link_pedidosya` viejo y sumé 49 en `tests/test_renzo_delivery.py` y `tests/test_renzo_mostrador.py`). Incluyen las dos migraciones con datos adentro (ida, vuelta e ida otra vez) y el `alembic check` de siempre. `npm run build` anda sin errores ni avisos.
+
+En el navegador (Chrome con Playwright, contra uvicorn de verdad en el 8001 y la SQLite aparte), sin errores en la consola:
+- **A 390 y 1280 px:** intro → "¿dónde lo comés?" → comer adentro (no deja seguir sin ubicación) → carta con "Comer adentro · Cancha 3"; atrás desde la carta no repite pantallas; cambiar a take away desde la carta; cambiar desde el checkout y volver al checkout con la ubicación nueva; mandar el pedido y verlo en el seguimiento; `?donde=Cancha 2` va directo a la carta (y si después cambia a take away y recarga, el QR no lo pisa); delivery sin apps (con "Pedir take away") y con dos apps; pausa avisada en la primera pantalla; "Ver mi pedido" en la primera pantalla; Configuración: agregar, validar el link, guardar, subir y borrar apps.
+- **Mostrador a 1280, 820 (tablet parada) y 390 px:** papas de un toque (se juntan), Animal con la hoja (no deja sin tamaño), doble + 2 extras + nota, nota desde el ticket, nombre, "paga con" menor al total (no deja cobrar), billetes sugeridos y vuelto, el ticket sobrevive a recargar, cobrar en efectivo (muestra número y vuelto), otra con tarjeta sin nombre. Después: en el panel salen con la etiqueta Mostrador y "Tarjeta cobrado", en la cocina con su etiqueta, la caja con canal y medios de pago, "Copiar resumen", la cocina no entra al mostrador y el admin sí. Ninguna pantalla se desborda a lo ancho.
+
+## Decisiones que tomé yo
+
+**Paso 1 · ¿Dónde lo comés?**
+- Las pantallas nuevas van en la misma página con `?paso=modo`, `?paso=donde` y `?paso=delivery`, como el checkout: el "atrás" del celu anda. Al terminar de elegir vuelve de un saque a donde estaba (la carta o el checkout), así no quedan pantallas repetidas en el historial.
+- Lo elegido se guarda en la pestaña (sessionStorage), igual que el borrador del checkout. Si abre otra pestaña o vuelve otro día, se pregunta de nuevo. El carrito no se toca.
+- El QR (`?donde=`) se aplica una sola vez: si el cliente después cambia a take away y recarga, no lo vuelve a poner en comer adentro.
+- Delivery no queda "elegido" (no pasa por nuestra carta). Si no hay apps cargadas, además del mensaje hay un botón "Pedir take away".
+- Cantina cerrada o en pausa: cartel arriba de los tres botones, pero deja elegir y mirar la carta. El freno de verdad sigue donde estaba (el botón del checkout y el backend).
+- "Logo o nombre": puse el nombre grande, el dominio del link y un cuadrado con la inicial (rojo PedidosYa y naranja Rappi; las demás, naranja BRUTO). No sumé subir logos porque todavía no hay storage externo para imágenes en producción (ver B8).
+- "Ver mi pedido" (pedidos en curso del celu) también sale en la primera pantalla, no solo en la carta.
+- **Cambio en algo del backend que ya andaba:** `link_pedidosya` se fue de la configuración y `GET /api/tienda/estado` ahora trae `apps_delivery` (lista de `{nombre, link}`) en vez de `link_delivery`. El único que lo usaba era nuestro front, que ya está actualizado. Si algo viejo manda `link_pedidosya` en el `PATCH /api/config`, se ignora sin error. Por eso **el front y el backend de esta rama van juntos**.
+- Ruta nueva `PUT /api/config/delivery` (solo admin) con la lista entera, en orden, como el horario: lo que ve Renzo al tocar Guardar es lo que queda. Hasta 10 apps, nombre de 1 a 40 letras sin repetir, link con `https://`. Avisa `config_actualizada`.
+- La migración pasa el link de PedidosYa que hubiera a la primera app ("PedidosYa"), así no se pierde. Saqué `LINK_PEDIDOSYA` de `src/config.js`.
+- El checkout muestra lo elegido en "Tu pedido" y también en "Tus datos", con "Cambiar". Si alguien entra directo con un link al checkout sin haber elegido, el botón dice "ELEGÍ DÓNDE LO COMÉS".
+
+**Paso 2 · Mostrador**
+- Valores nuevos: modo `mostrador`; medios de pago `qr` (QR de Mercado Pago en la caja), `tarjeta` y `transferencia`. `mercadopago` sigue siendo solo el online desde el celu. La tienda rechaza (422) el modo y los medios del mostrador; el mostrador rechaza `mercadopago`.
+- Nombre, apellido y teléfono siguen siendo obligatorios en la tabla: en el mostrador van **vacíos** (`""`), no `NULL`. Así no cambian los tipos de la API ni se rompe nada que ya los muestra (panel, ticketera). Sin nombre, el panel dice "Sin nombre · cantá el número".
+- `POST /api/panel/mostrador` (admin y cantina): sin los límites de la tienda y **sin mirar horario ni pausa** (la pausa es para frenar los pedidos del celu; si hay alguien parado en la caja, decide la cantina). Si Renzo quiere que la pausa frene también el mostrador, es una línea.
+- Acepta `Idempotency-Key` como la tienda: si el wifi de la caja se corta al cobrar y se toca de nuevo, no se carga dos veces. La llave cambia si cambia el ticket (si no, un reintento con otro ticket devolvería la venta anterior).
+- QR, tarjeta y transferencia no se verifican con nadie: el chico de la cantina cobra y lo marca. El pedido entra con `estado_pago = aprobado`.
+- El "paga con" y el vuelto son solo de la pantalla, no se guardan. Después de cobrar, el vuelto se recalcula con el total que devolvió el backend (si justo cambió un precio, avisa "el precio se actualizó").
+- Productos sin opciones se suman con un toque. Con opciones se abre la misma hoja de la tienda (centrada en tablet y compu), así las reglas son las mismas. Si Renzo cambia la carta, el mostrador la trae de nuevo solo (por el WebSocket) y lo que se apagó queda tachado y frena el cobro.
+- El ticket en curso queda guardado en la pestaña: si se recarga la página no se pierde.
+- La pestaña va segunda: Pedidos, **Mostrador**, Cocina, Carta, Caja...
+- En compu el mostrador ocupa justo la pantalla (carta y ticket scrollean cada uno por su lado). Para eso `Marco` tiene una opción `lleno`. En el celu y la tablet parada el ticket va abajo, con una barra "Ver ticket" fija.
+- Etiqueta "Mostrador" en blanco (comer adentro sigue naranja y take away con borde), en el panel, la cocina y la comanda impresa (que pone el nombre grande para cantarlo y el medio de pago arriba).
+- **Cancelar algo que ya estaba cobrado** ahora avisa según cómo se pagó: QR → devolver desde MP; tarjeta → anular en el posnet; transferencia → devolverla; efectivo → devolver la plata. Esto incluye a los pedidos en efectivo de la app ya cobrados (antes solo avisaba con MP online). La cantina puede cancelar los del mostrador; los de MP online pagados siguen siendo solo del admin.
+- `POST .../cobrar` sobre algo que no es efectivo ahora dice "ya se cobró en el mostrador" en vez de hablar de Mercado Pago.
+- **Caja:** `vendido` ahora suma todos los medios. Campos nuevos: `qr`, `tarjeta`, `transferencia`, `pedidos_app`, `pedidos_mostrador`, `vendido_app`, `vendido_mostrador` (también en cada día del historial y en los totales), más `por_canal` (app y mostrador, con total y cobrado) y `por_metodo` (los cinco medios, solo lo cobrado). `mercadopago` sigue siendo solo el online. "App" = comer adentro + take away. `por_modo` trae también mostrador.
+- "Copiar resumen" pasa a tres renglones (en WhatsApp se lee mejor). Solo nombra los medios que tuvieron cobros:
+  ```
+  BRUTO · Jueves 5/11 · 7 pedidos · $89.500
+  App $32.500 (3) · Mostrador $57.000 (4)
+  Efectivo $16.500 · Mercado Pago online $20.000 · QR Mercado Pago $9.000 · Tarjeta $25.000 · Transferencia $19.000
+  ```
+- Una venta de mostrador hace sonar el panel y la cocina como cualquier pedido nuevo (les llega `pedido_nuevo`).
+- Volver atrás la migración del mostrador: lo nuevo no entra en la columna vieja, así que las ventas de mostrador pasan a take away y los pagos con QR, tarjeta o transferencia a efectivo (siguen cobradas, la plata no se pierde, pero la caja de esos días va a decir "efectivo"). Lo puse así para que el `downgrade` siempre ande.
+
+## Migraciones nuevas en tu base de Docker
+
+Hay dos, sobre `a1c4e9d2b7f3` (la de la tarea 3):
+- `c7e2f9a4d1b6` (apps de delivery): crea `apps_delivery`, pasa el link de PedidosYa que hubiera y borra la columna `configuracion.link_pedidosya`.
+- `e3b8d5c2a9f0` (venta mostrador): agranda `pedidos.metodo_pago` de VARCHAR(11) a VARCHAR(13). No toca datos.
+
+Las probé en un Postgres 16 descartable: subir con datos (el link pasó bien), `alembic check` sin diferencias, bajar (las ventas de mostrador quedaron como take away/efectivo y el link volvió a la configuración) y subir de nuevo. En PowerShell:
+
+```powershell
+cd C:\Users\veraa\bruto-app
+git checkout cambios-renzo
+docker compose up -d
+cd backend
+.\venv\Scripts\Activate.ps1
+alembic current                              # tendría que decir a1c4e9d2b7f3
+alembic upgrade a1c4e9d2b7f3:head --sql      # opcional: muestra el SQL sin aplicar nada
+alembic upgrade head
+alembic current                              # ahora e3b8d5c2a9f0 (head)
+uvicorn app.main:app --reload --port 8001
+```
+
+Y el front, en otra terminal:
+
+```powershell
+cd C:\Users\veraa\bruto-app\frontend
+npm run dev
+```
+
+Para volver atrás: `alembic downgrade a1c4e9d2b7f3` (con lo que conté arriba de las ventas de mostrador). Ojo: el front de esta rama necesita el backend de esta rama (cambió `apps_delivery`).
+
+## Qué tenés que probar a mano
+
+1. **Primera pantalla en celus de verdad** (Android e iPhone): que después de la intro salgan los tres botones, que se lean bien y que el "atrás" del celu haga lo esperable en comer adentro → dónde estás → carta.
+2. **QR de cancha:** escanear uno con `?donde=Cancha 3`: tiene que ir directo a la carta con "Comer adentro · Cancha 3".
+3. **Cambiar desde el checkout:** con algo en el carrito, en "Tu pedido" tocar Cambiar, elegir otra cosa y ver que vuelve a "Tu pedido" con lo nuevo.
+4. **Delivery:** cargar los links reales en Configuración, tocar cada botón desde el celu y ver que abra la app (o la web) en la tienda de BRUTO. Después borrarlas todas y ver el mensaje de que no hay delivery.
+5. **Cerrado y pausa:** pausar desde el panel y mirar la primera pantalla del celu (a los ~20 s aparece el cartel).
+6. **Mostrador en la tablet de la caja** (acostada y parada) y en la compu: cargar una venta de cada medio de pago, una con nombre y otra sin. Mirar que salgan en la cocina y por la ticketera con la etiqueta MOSTRADOR.
+7. **Vuelto:** cobrar en efectivo con un billete grande y comparar el vuelto con la cuenta a mano.
+8. **Wifi cortado en la caja:** cortar el wifi justo al tocar Cobrar, volver a conectar y tocar de nuevo: tiene que haber una sola venta.
+9. **Caja al cierre:** comparar "Por medio de pago" con la plata de la caja, el posnet, el QR y las transferencias del día. Probar "Copiar resumen" pegando en WhatsApp.
+10. **Cancelar una venta de mostrador** cobrada con tarjeta: tiene que salir el aviso de anularla en el posnet.
+
+## Lo que hay que preguntarle a Renzo
+
+- Los links de BRUTO en PedidosYa y en cualquier otra app de delivery (se cargan en Configuración).
+- Si la **pausa** también tiene que frenar las ventas del mostrador (hoy no las frena).
+- Si el QR de la caja es el QR fijo de Mercado Pago del local (hoy el sistema no lo verifica: el chico marca que cobró).
+- Si quiere que el "paga con" y el vuelto salgan impresos en la comanda (hoy no se guardan).
+- Lo que sigue pendiente de antes: cantidad de canchas para los QR, horario real, precio de la opción veggie, datos de la ticketera y la cuenta de MP de producción.
