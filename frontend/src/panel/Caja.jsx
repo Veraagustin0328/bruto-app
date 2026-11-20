@@ -1,7 +1,8 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { caja as api } from "../api";
 import { claseInput } from "../componentes/Controles";
-import { precio } from "../lib/formato";
+import { horaDe, numeroPedido, precio, textoDescuento } from "../lib/formato";
+import { NOMBRE_MODO } from "../lib/pedido";
 import { AvisoConexion, Avisos, Boton, EnVivo, Esqueleto, Titulo, useAvisos } from "./comunes";
 import Marco from "./Marco";
 import useEventosPanel from "./useEventosPanel";
@@ -40,6 +41,7 @@ export function textoResumen(c) {
     `BRUTO · ${nombreDia(c.fecha)} · ${cuantos(c.pedidos)} · ${precio(c.vendido)}`,
     `App ${precio(c.vendido_app)} (${c.pedidos_app}) · Mostrador ${precio(c.vendido_mostrador)} (${c.pedidos_mostrador})`,
     metodos.length ? metodos.join(" · ") : "Sin cobros",
+    ...(c.descuentos > 0 ? [`Descuentos -${precio(c.descuentos)} (${c.pedidos_con_descuento})`] : []),
   ].join("\n");
 }
 
@@ -67,11 +69,14 @@ async function copiar(texto) {
   }
 }
 
-function Cuadro({ titulo, valor, detalle, alerta = false, grande = false }) {
+// color: "ok" (la plata que entra), "malo" (descuentos, cancelados) o "alerta" (falta cobrar)
+function Cuadro({ titulo, valor, detalle, alerta = false, color = alerta ? "alerta" : null, grande = false }) {
+  const borde = { alerta: "border-alerta/50", malo: "border-rojo/50", ok: "border-gris" }[color] || "border-gris";
+  const texto = { alerta: "text-alerta", malo: "text-rojo", ok: "text-ok" }[color] || "";
   return (
-    <div className={`bg-negro border rounded-xl px-3.5 py-3 ${alerta ? "border-alerta/50" : "border-gris"} ${grande ? "col-span-2" : ""}`}>
+    <div className={`bg-negro border rounded-xl px-3.5 py-3 ${borde} ${grande ? "col-span-2" : ""}`}>
       <small className="text-tenue text-[11.5px] block">{titulo}</small>
-      <b className={`block font-bold num leading-tight ${grande ? "text-[30px] md:text-[34px]" : "text-[20px] md:text-[22px]"} ${alerta ? "text-alerta" : ""}`}>{valor}</b>
+      <b className={`block font-bold num leading-tight ${grande ? "text-[30px] md:text-[34px]" : "text-[20px] md:text-[22px]"} ${texto}`}>{valor}</b>
       {detalle && <small className="text-tenue text-[12px] block mt-0.5">{detalle}</small>}
     </div>
   );
@@ -195,6 +200,30 @@ function PorMetodo({ c }) {
   );
 }
 
+// Qué pedidos tuvieron descuento, de cuánto y quién lo hizo
+function ConDescuento({ pedidos }) {
+  if (!pedidos.length) return <p className="text-tenue text-sm">Hoy no hubo descuentos.</p>;
+  return (
+    <ul className="divide-y divide-gris">
+      {pedidos.map((p) => (
+        <li key={p.id} className="py-2 grid grid-cols-[auto_1fr_auto] gap-x-3 items-center text-[13.5px]">
+          <b className="font-display font-normal text-[22px] num">{numeroPedido(p.numero)}</b>
+          <span className="min-w-0">
+            <span className="block truncate">
+              {textoDescuento(p)}
+              <span className="text-tenue"> · {p.descuento_origen === "takeaway" ? "automático" : p.descuento_por || "?"}</span>
+            </span>
+            <small className="text-tenue block num">
+              {NOMBRE_MODO[p.modo]} · {horaDe(p.created_at)} · {precio(p.subtotal)} → {precio(p.total)}
+            </small>
+          </span>
+          <b className="num text-rojo">−{precio(p.descuento_monto)}</b>
+        </li>
+      ))}
+    </ul>
+  );
+}
+
 function MasVendidos({ productos }) {
   if (!productos.length) return <p className="text-tenue text-sm">Todavía no se vendió nada.</p>;
   const max = productos[0].cantidad;
@@ -243,6 +272,7 @@ function Historial({ fechaElegida, onElegir }) {
           grande
         />
         <Cuadro titulo="Pedidos" valor={datos.totales.pedidos} detalle={`${datos.totales.cancelados} cancelados`} />
+        <Cuadro titulo="Descuentos en 30 días" valor={`−${precio(datos.totales.descuentos)}`} color={datos.totales.descuentos > 0 ? "malo" : null} detalle={`${datos.totales.pedidos_con_descuento} pedidos`} />
       </div>
       <ul className="grid gap-1">
         {dias.map((d) => (
@@ -261,7 +291,8 @@ function Historial({ fechaElegida, onElegir }) {
               <span className="num text-right w-[110px]">
                 {d.pedidos ? (
                   <>
-                    <b className="font-semibold">{precio(d.vendido)}</b> <small className="text-tenue">· {d.pedidos}</small>
+                    <b className="font-semibold text-ok">{precio(d.vendido)}</b> <small className="text-tenue">· {d.pedidos}</small>
+                    {d.descuentos > 0 && <small className="block text-rojo">−{precio(d.descuentos)} desc.</small>}
                   </>
                 ) : (
                   "—"
@@ -384,7 +415,7 @@ export default function Caja({ sesion }) {
         ) : (
           <>
             <div className="grid grid-cols-2 md:grid-cols-4 gap-2.5">
-              <Cuadro grande titulo="Vendido" valor={precio(c.vendido)} detalle={`App ${precio(c.vendido_app)} · Mostrador ${precio(c.vendido_mostrador)}`} />
+              <Cuadro grande color="ok" titulo="Vendido" valor={precio(c.vendido)} detalle={`App ${precio(c.vendido_app)} · Mostrador ${precio(c.vendido_mostrador)}`} />
               <Cuadro titulo="Efectivo a cobrar" valor={precio(c.efectivo_a_cobrar)} alerta={c.efectivo_a_cobrar > 0} detalle={c.efectivo_a_cobrar > 0 ? "Pedidos sin cobrar" : "Todo cobrado"} />
               <Cuadro titulo="Pedidos" valor={c.pedidos} detalle={`Ticket promedio ${precio(c.ticket_promedio)}`} />
               <Cuadro titulo="Comer adentro" valor={modos.comer_adentro?.pedidos ?? 0} detalle={precio(modos.comer_adentro?.total ?? 0)} />
@@ -393,7 +424,14 @@ export default function Caja({ sesion }) {
               <Cuadro
                 titulo="Cancelados"
                 valor={c.cancelados}
+                color={c.cancelados > 0 ? "malo" : null}
                 detalle={c.mp_sin_pagar ? `+ ${c.mp_sin_pagar} de MP que no pagaron` : "Ninguno de MP sin pagar"}
+              />
+              <Cuadro
+                titulo="Descuentos"
+                valor={`−${precio(c.descuentos)}`}
+                color={c.descuentos > 0 ? "malo" : null}
+                detalle={c.pedidos_con_descuento ? `${c.pedidos_con_descuento} ${c.pedidos_con_descuento === 1 ? "pedido" : "pedidos"}` : "Ninguno"}
               />
             </div>
 
@@ -407,6 +445,16 @@ export default function Caja({ sesion }) {
                 <PorMetodo c={c} />
               </section>
             </div>
+
+            {c.con_descuento.length > 0 && (
+              <section className="bg-negro border border-gris rounded-2xl p-4 grid gap-2">
+                <div className="flex items-baseline justify-between gap-3">
+                  <h2 className="text-[24px]">Pedidos con descuento</h2>
+                  <b className="num text-rojo">−{precio(c.descuentos)}</b>
+                </div>
+                <ConDescuento pedidos={c.con_descuento} />
+              </section>
+            )}
 
             <div className="grid lg:grid-cols-2 gap-4 items-start">
               <section className="bg-negro border border-gris rounded-2xl p-4 grid gap-3">

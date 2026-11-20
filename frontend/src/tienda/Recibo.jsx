@@ -1,5 +1,5 @@
 import Logo from "../componentes/Logo";
-import { fecha, horaDe, numeroPedido, precio, textoOpciones } from "../lib/formato";
+import { fecha, horaDe, numeroPedido, precio, textoDescuento, textoOpciones } from "../lib/formato";
 import { NOMBRE_METODO } from "../lib/pedido";
 
 // El recibo del cliente: sale en /pedido/:codigo cuando el pedido ya está pagado.
@@ -23,18 +23,6 @@ function suma(pedido) {
 // "Comer acá · Cancha 5" / "Take away"
 function dondeDe(pedido) {
   return pedido.modo === "comer_adentro" ? `Comer acá · ${pedido.ubicacion}` : "Take away";
-}
-
-// "10% take away" / "$2.000 · amigo de Renzo"
-export function textoDescuento(pedido) {
-  const base =
-    pedido.descuento_tipo === "porcentaje"
-      ? `${Number(pedido.descuento_valor)}%`
-      : pedido.descuento_tipo === "monto"
-        ? precio(pedido.descuento_valor)
-        : "";
-  const motivo = pedido.descuento_origen === "takeaway" ? "take away" : pedido.descuento_motivo;
-  return [base, motivo].filter(Boolean).join(" ");
 }
 
 // El resumen corto para WhatsApp, con el link al recibo
@@ -104,7 +92,7 @@ export default function Recibo({ pedido }) {
           </div>
           {descuento > 0 && (
             <div className="flex justify-between text-rojo">
-              <dt>Descuento {textoDescuento(pedido)}</dt>
+              <dt>Descuento ({textoDescuento(pedido)})</dt>
               <dd>−{precio(descuento)}</dd>
             </div>
           )}

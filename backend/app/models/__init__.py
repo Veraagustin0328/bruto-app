@@ -10,16 +10,18 @@ from app.models.pedido import (
     EstadoPedido,
     MetodoPago,
     ModoPedido,
+    OrigenDescuento,
     Pedido,
     PedidoItem,
     PedidoItemOpcion,
+    TipoDescuento,
 )
 from app.models.usuario import Rol, Usuario
 
 __all__ = [
     "Categoria", "Producto", "GrupoOpciones", "Opcion", "TipoGrupo",
     "Pedido", "PedidoItem", "PedidoItemOpcion",
-    "ModoPedido", "MetodoPago", "EstadoPago", "EstadoPedido",
+    "ModoPedido", "MetodoPago", "EstadoPago", "EstadoPedido", "TipoDescuento", "OrigenDescuento",
     "MODOS_TIENDA", "METODOS_TIENDA", "METODOS_MOSTRADOR",
     "Usuario", "Rol", "Cliente",
     "Configuracion", "Horario", "AppDelivery", "Ubicacion",

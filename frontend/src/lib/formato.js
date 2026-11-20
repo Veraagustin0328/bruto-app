@@ -77,6 +77,14 @@ export function textoOpciones(opciones = []) {
     .join(" · ");
 }
 
+// El descuento de un pedido en corto: "10% take away", "$2.000 · amigo de Renzo"
+export function textoDescuento(p) {
+  if (!p || !(Number(p.descuento_monto) > 0)) return "";
+  const cuanto = p.descuento_tipo === "porcentaje" ? `${Number(p.descuento_valor)}%` : precio(p.descuento_valor);
+  const motivo = p.descuento_origen === "takeaway" ? "take away" : p.descuento_motivo;
+  return motivo ? `${cuanto} · ${motivo}` : cuanto;
+}
+
 // Lo que escribe Renzo en un precio → número. Acepta "13.500", "13500",
 // "$ 13.500", "2,5". Devuelve NaN si no se entiende
 export function leerPrecio(texto) {

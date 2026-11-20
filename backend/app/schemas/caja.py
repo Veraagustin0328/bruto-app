@@ -1,10 +1,10 @@
 from datetime import date, datetime
 
-from pydantic import BaseModel
+from pydantic import BaseModel, ConfigDict
 
 from typing import Literal
 
-from app.models import MetodoPago, ModoPedido
+from app.models import MetodoPago, ModoPedido, OrigenDescuento, TipoDescuento
 from app.schemas.tipos import Precio
 
 
@@ -21,6 +21,8 @@ class NumerosCaja(BaseModel):
     vendido_app: Precio
     vendido_mostrador: Precio
     efectivo_a_cobrar: Precio
+    descuentos: Precio  # lo que se descontó en pesos (mostrador + take away)
+    pedidos_con_descuento: int
     cancelados: int  # cancelados que habían entrado a la cocina
     mp_sin_pagar: int  # pedidos de MP que nadie pagó y se cancelaron solos
 
@@ -56,6 +58,23 @@ class VentaPorHora(BaseModel):
     total: Precio
 
 
+class PedidoConDescuento(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+
+    id: int
+    numero: int
+    modo: ModoPedido
+    created_at: datetime
+    subtotal: Precio
+    total: Precio
+    descuento_tipo: TipoDescuento | None
+    descuento_valor: Precio | None
+    descuento_monto: Precio
+    descuento_origen: OrigenDescuento | None
+    descuento_motivo: str | None
+    descuento_por: str | None  # quién lo hizo (mostrador). En take away es automático
+
+
 class CajaDia(NumerosCaja):
     fecha: date  # el día en que arrancó la jornada
     desde: datetime  # 6 AM de ese día
@@ -66,6 +85,7 @@ class CajaDia(NumerosCaja):
     por_metodo: list[PorMetodo]  # efectivo, MP online, QR, tarjeta, transferencia
     productos: list[ProductoVendido]  # los 10 más vendidos
     por_hora: list[VentaPorHora]  # las 24 horas, en el orden de la jornada (6, 7... 5)
+    con_descuento: list[PedidoConDescuento]  # los pedidos con descuento, en orden
 
 
 class DiaHistorial(NumerosCaja):

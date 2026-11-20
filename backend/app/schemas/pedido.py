@@ -1,4 +1,6 @@
 ﻿from datetime import datetime
+from decimal import Decimal
+from typing import Any
 
 from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
 
@@ -10,6 +12,8 @@ from app.models import (
     EstadoPedido,
     MetodoPago,
     ModoPedido,
+    OrigenDescuento,
+    TipoDescuento,
 )
 from app.schemas.tipos import Precio
 from app.telefono import normalizar as normalizar_telefono
@@ -36,6 +40,15 @@ class ItemNuevo(BaseModel):
 
 
 class PedidoNuevo(BaseModel):
+    @model_validator(mode="before")
+    @classmethod
+    def sin_descuentos(cls, datos: Any):
+        # El cliente nunca manda un descuento: el de take away lo pone el backend
+        # y el manual es solo del mostrador. Si viene algo, se rechaza (no se ignora)
+        if isinstance(datos, dict) and any(str(k).startswith("descuento") for k in datos):
+            raise ValueError("Los descuentos no se mandan desde la app")
+        return datos
+
     modo: ModoPedido
     # Comer acá: una de las ubicaciones de Configuración ("Estoy en frente de: Cancha 5").
     # No hay texto libre. El nombre lo pone el backend
@@ -91,10 +104,31 @@ class PedidoNuevo(BaseModel):
         return self
 
 
+class DescuentoMostrador(BaseModel):
+    """El descuento a mano del mostrador: $ o %, más un motivo opcional."""
+
+    tipo: TipoDescuento
+    valor: Decimal = Field(ge=0, le=10_000_000, max_digits=12, decimal_places=2)
+    motivo: str | None = Field(default=None, max_length=120)
+
+    @field_validator("motivo")
+    @classmethod
+    def limpiar_motivo(cls, v):
+        return " ".join((v or "").split()) or None
+
+    @model_validator(mode="after")
+    def validar(self):
+        if self.tipo == TipoDescuento.porcentaje and self.valor > 100:
+            raise ValueError("El porcentaje va de 0 a 100")
+        return self
+
+
 class PedidoMostrador(BaseModel):
     """Lo que carga el chico de la cantina en la caja. Entra ya cobrado."""
 
     items: list[ItemNuevo] = Field(min_length=1, max_length=50)
+    # Opcional. Que no sea más que el subtotal se valida en el service (el subtotal lo calcula el backend)
+    descuento: DescuentoMostrador | None = None
     # Para cantarlo cuando sale ("¡Lucas, tu burger!"). Opcional
     nombre: str | None = Field(default=None, max_length=60)
     metodo_pago: MetodoPago
@@ -146,6 +180,12 @@ class PedidoOut(BaseModel):
     metodo_pago: MetodoPago
     estado_pago: EstadoPago
     estado: EstadoPedido
+    subtotal: Precio
+    descuento_tipo: TipoDescuento | None
+    descuento_valor: Precio | None
+    descuento_monto: Precio
+    descuento_origen: OrigenDescuento | None
+    descuento_motivo: str | None
     total: Precio
     notas: str | None
     items: list[ItemOut]

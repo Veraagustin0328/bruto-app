@@ -1,6 +1,6 @@
 ﻿from collections import defaultdict
 from datetime import datetime, time, timedelta, timezone
-from decimal import Decimal
+from decimal import ROUND_HALF_UP, Decimal
 from zoneinfo import ZoneInfo
 
 from sqlalchemy import func, select, text
@@ -15,12 +15,15 @@ from app.models import (
     MetodoPago,
     ModoPedido,
     Opcion,
+    OrigenDescuento,
     Pedido,
     PedidoItem,
     PedidoItemOpcion,
     Producto,
+    TipoDescuento,
     TipoGrupo,
     Ubicacion,
+    Usuario,
 )
 from app.schemas.pedido import ItemNuevo, PedidoMostrador, PedidoNuevo
 
@@ -161,6 +164,44 @@ def armar_items(db: Session, items_pedidos: list[ItemNuevo]) -> tuple[list[Pedid
     return items, total
 
 
+# ---------- descuentos ----------
+
+
+def a_pesos(valor) -> Decimal:
+    # Los montos van redondeados a pesos enteros
+    return Decimal(valor).quantize(Decimal(1), rounding=ROUND_HALF_UP)
+
+
+def calcular_descuento(subtotal: Decimal, tipo: TipoDescuento, valor: Decimal) -> tuple[Decimal, Decimal]:
+    """(valor guardado, pesos que se descuentan). Tira PedidoInvalido si no va."""
+    if tipo == TipoDescuento.porcentaje:
+        if not 0 <= valor <= 100:
+            raise PedidoInvalido("El porcentaje va de 0 a 100")
+        return Decimal(valor), a_pesos(Decimal(subtotal) * Decimal(valor) / 100)
+    valor = a_pesos(valor)
+    if valor > subtotal:
+        raise PedidoInvalido("El descuento no puede ser más que el subtotal")
+    return valor, valor
+
+
+def aplicar_descuento(pedido: Pedido, tipo, valor, origen, motivo=None, usuario: Usuario | None = None):
+    """Completa los campos del descuento y el total. Valor 0 = sin descuento."""
+    pedido.descuento_monto = Decimal(0)
+    pedido.total = pedido.subtotal
+    if tipo is None or not valor:
+        return
+    guardado, monto = calcular_descuento(pedido.subtotal, tipo, Decimal(valor))
+    if monto <= 0:
+        return
+    pedido.descuento_tipo = tipo
+    pedido.descuento_valor = guardado
+    pedido.descuento_monto = monto
+    pedido.descuento_origen = origen
+    pedido.descuento_motivo = motivo
+    pedido.descuento_usuario_id = usuario.id if usuario else None
+    pedido.total = Decimal(pedido.subtotal) - monto
+
+
 def nombre_ubicacion(db: Session, ubicacion_id: int | None) -> str | None:
     # Comer acá: la ubicación tiene que existir y estar prendida. Se guarda el
     # nombre copiado (como los productos), así si Renzo la renombra el pedido queda igual
@@ -196,6 +237,7 @@ def crear_pedido(db: Session, datos: PedidoNuevo, clave: str | None = None) -> P
         notas=(datos.notas or "").strip() or None,
         metodo_pago=datos.metodo_pago,
         estado=estado,
+        subtotal=total,
         total=total,
         items=items,
         clave_idempotencia=clave,
@@ -207,9 +249,12 @@ def crear_pedido(db: Session, datos: PedidoNuevo, clave: str | None = None) -> P
     return pedido
 
 
-def crear_pedido_mostrador(db: Session, datos: PedidoMostrador, clave: str | None = None) -> Pedido:
+def crear_pedido_mostrador(
+    db: Session, datos: PedidoMostrador, clave: str | None = None, usuario: Usuario | None = None,
+) -> Pedido:
     """Venta en la caja: entra ya cobrado y en recibido, directo a la cocina y a la
-    ticketera, con su número del día como cualquier otro."""
+    ticketera, con su número del día como cualquier otro. Puede llevar un
+    descuento a mano ($ o %), que queda anotado con quién lo hizo."""
     items, total = armar_items(db, datos.items)
 
     pedido = Pedido(
@@ -224,10 +269,14 @@ def crear_pedido_mostrador(db: Session, datos: PedidoMostrador, clave: str | Non
         metodo_pago=datos.metodo_pago,
         estado_pago=EstadoPago.aprobado,
         estado=EstadoPedido.recibido,
+        subtotal=total,
         total=total,
         items=items,
         clave_idempotencia=clave,
     )
+    d = datos.descuento
+    if d is not None:
+        aplicar_descuento(pedido, d.tipo, d.valor, OrigenDescuento.mostrador, d.motivo, usuario)
 
     db.add(pedido)
     db.commit()
@@ -235,15 +284,18 @@ def crear_pedido_mostrador(db: Session, datos: PedidoMostrador, clave: str | Non
     return pedido
 
 
-def crear_o_repetir(db: Session, datos: PedidoNuevo | PedidoMostrador, clave: str | None) -> tuple[Pedido, bool]:
+def crear_o_repetir(
+    db: Session, datos: PedidoNuevo | PedidoMostrador, clave: str | None, usuario: Usuario | None = None,
+) -> tuple[Pedido, bool]:
     """Devuelve (pedido, es_nuevo). Si la clave ya se usó, el pedido que ya estaba."""
     if clave:
         existente = buscar_por_clave(db, clave)
         if existente is not None:
             return existente, False
-    crear = crear_pedido_mostrador if isinstance(datos, PedidoMostrador) else crear_pedido
     try:
-        return crear(db, datos, clave), True
+        if isinstance(datos, PedidoMostrador):
+            return crear_pedido_mostrador(db, datos, clave, usuario), True
+        return crear_pedido(db, datos, clave), True
     except IntegrityError:
         # Dos reintentos llegaron casi juntos y el otro ganó: devuelvo ese
         db.rollback()

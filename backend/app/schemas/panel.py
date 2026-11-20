@@ -2,7 +2,7 @@
 
 from pydantic import BaseModel, ConfigDict
 
-from app.models import EstadoPago, EstadoPedido, MetodoPago, ModoPedido
+from app.models import EstadoPago, EstadoPedido, MetodoPago, ModoPedido, OrigenDescuento, TipoDescuento
 from app.schemas.pedido import ItemOut
 from app.schemas.tipos import Precio
 
@@ -22,6 +22,13 @@ class PedidoPanelOut(BaseModel):
     metodo_pago: MetodoPago
     estado_pago: EstadoPago
     estado: EstadoPedido
+    subtotal: Precio
+    descuento_tipo: TipoDescuento | None
+    descuento_valor: Precio | None
+    descuento_monto: Precio
+    descuento_origen: OrigenDescuento | None
+    descuento_motivo: str | None
+    descuento_por: str | None  # el usuario que hizo el descuento en el mostrador
     total: Precio
     notas: str | None
     items: list[ItemOut]

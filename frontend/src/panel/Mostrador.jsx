@@ -18,7 +18,8 @@ import useEventosPanel from "./useEventosPanel";
 
 const METODOS = ["efectivo", "qr", "tarjeta", "transferencia"];
 const MAX_CANTIDAD = 20; // lo que acepta el backend por item
-const VACIO = { items: [], nombre: "", metodo: "efectivo", pagaCon: "" };
+const VACIO = { items: [], nombre: "", metodo: "efectivo", pagaCon: "", desc: null };
+// desc (el descuento a mano): null o { tipo: "monto" | "porcentaje", valor: "2000", motivo: "" }
 
 // El ticket en curso queda en la pestaña: si se recarga la página no se pierde
 function leerTicket() {
@@ -101,6 +102,81 @@ function ItemTicket({ item, onCantidad, onNota }) {
   );
 }
 
+// El descuento a mano: $ o %, el valor y un motivo opcional. Solo para mostrar:
+// lo que se descuenta de verdad lo calcula el backend
+function calcularDescuento(subtotal, desc) {
+  if (!desc) return { monto: 0, error: null };
+  const texto = String(desc.valor ?? "").trim();
+  if (!texto) return { monto: 0, error: null };
+  const v = leerPrecio(texto);
+  if (Number.isNaN(v)) return { monto: 0, error: "Poné solo el número, ej: 10 o 2000" };
+  if (desc.tipo === "porcentaje") {
+    if (v > 100) return { monto: 0, error: "El porcentaje va de 0 a 100" };
+    return { monto: Math.round((subtotal * v) / 100), error: null };
+  }
+  if (Math.round(v) > subtotal) return { monto: 0, error: "No puede ser más que el subtotal" };
+  return { monto: Math.round(v), error: null };
+}
+
+function Descuento({ desc, error, onCambiar }) {
+  if (!desc) {
+    return (
+      <button type="button" onClick={() => onCambiar({ tipo: "porcentaje", valor: "", motivo: "" })} className="justify-self-start text-[13px] font-semibold text-tenue underline underline-offset-2 hover:text-texto">
+        + Descuento
+      </button>
+    );
+  }
+  const tipos = [
+    ["monto", "$"],
+    ["porcentaje", "%"],
+  ];
+  return (
+    <div className="grid gap-2 rounded-xl border border-rojo/40 bg-rojo/5 p-2.5">
+      <div className="flex items-center justify-between">
+        <span className="text-xs text-tenue font-medium">Descuento</span>
+        <button type="button" onClick={() => onCambiar(null)} className="text-tenue text-[12.5px] underline underline-offset-2">
+          Quitar
+        </button>
+      </div>
+      <div className="flex gap-2">
+        <div role="radiogroup" aria-label="Descuento en pesos o en porcentaje" className="flex rounded-lg overflow-hidden border border-linea flex-none">
+          {tipos.map(([t, signo]) => (
+            <button
+              key={t}
+              type="button"
+              role="radio"
+              aria-checked={desc.tipo === t}
+              onClick={() => onCambiar({ ...desc, tipo: t })}
+              className={`w-11 py-2 text-sm font-bold ${desc.tipo === t ? "bg-rojo text-white" : "bg-carbon text-tenue"}`}
+            >
+              {signo}
+            </button>
+          ))}
+        </div>
+        <input
+          aria-label={desc.tipo === "porcentaje" ? "Porcentaje de descuento" : "Pesos de descuento"}
+          inputMode="decimal"
+          autoComplete="off"
+          className={`${claseInput} py-2 num`}
+          placeholder={desc.tipo === "porcentaje" ? "Ej: 10" : "Ej: 2000"}
+          value={desc.valor}
+          aria-invalid={!!error}
+          onChange={(e) => onCambiar({ ...desc, valor: e.target.value })}
+        />
+      </div>
+      <input
+        aria-label="Motivo del descuento"
+        className={`${claseInput} py-2 text-sm`}
+        maxLength={120}
+        placeholder="Motivo (opcional), ej: amigo de Renzo"
+        value={desc.motivo}
+        onChange={(e) => onCambiar({ ...desc, motivo: e.target.value })}
+      />
+      {error && <p className="text-rojo text-xs font-semibold">{error}</p>}
+    </div>
+  );
+}
+
 // Lo último que se cobró: número, y el vuelto bien grande si fue en efectivo
 function UltimaVenta({ venta, onCerrar }) {
   return (
@@ -117,6 +193,7 @@ function UltimaVenta({ venta, onCerrar }) {
       </div>
       <p className="text-tenue text-[13px] num">
         {NOMBRE_METODO[venta.metodo]} · {precio(venta.total)}
+        {venta.descuento > 0 && <span className="text-rojo"> · descuento {precio(venta.descuento)}</span>}
         {venta.distinto && " (el precio se actualizó)"}
       </p>
       {venta.vuelto !== null && (
@@ -138,7 +215,7 @@ export default function Mostrador({ sesion: sesionPanel }) {
   const [ultima, setUltima] = useState(null);
   const enviandoRef = useRef(false); // dos toques rápidos no cobran dos veces
   const { avisos, avisar } = useAvisos();
-  const { items, nombre, metodo, pagaCon } = ticket;
+  const { items, nombre, metodo, pagaCon, desc } = ticket;
 
   useEffect(() => {
     sesion.guardar(CLAVES.ticketMostrador, items.length || nombre ? ticket : null);
@@ -199,14 +276,16 @@ export default function Mostrador({ sesion: sesionPanel }) {
     }));
   const cambiarNota = (id, nota) => setTicket((t) => ({ ...t, items: t.items.map((i) => (i.id === id ? { ...i, nota } : i)) }));
 
-  const total = useMemo(() => items.reduce((s, i) => (i.problema ? s : s + i.precio_unitario * i.cantidad), 0), [items]);
+  const subtotal = useMemo(() => items.reduce((s, i) => (i.problema ? s : s + i.precio_unitario * i.cantidad), 0), [items]);
+  const { monto: descuento, error: errorDescuento } = calcularDescuento(subtotal, desc);
+  const total = subtotal - descuento;
   const cantidad = items.reduce((s, i) => s + i.cantidad, 0);
   const conProblema = items.some((i) => i.problema);
   const pagaConNum = metodo === "efectivo" ? leerPrecio(pagaCon) : NaN;
   const vuelto = Number.isNaN(pagaConNum) ? null : pagaConNum - total;
   const falta = vuelto !== null && vuelto < 0;
   const pagaConMal = metodo === "efectivo" && pagaCon.trim() !== "" && Number.isNaN(pagaConNum);
-  const puedeCobrar = items.length > 0 && !conProblema && !falta && !pagaConMal && !enviando;
+  const puedeCobrar = items.length > 0 && !conProblema && !falta && !pagaConMal && !errorDescuento && !enviando;
 
   async function cobrar() {
     if (enviandoRef.current || !puedeCobrar) return;
@@ -220,6 +299,9 @@ export default function Mostrador({ sesion: sesionPanel }) {
       nombre: nombre.trim() || null,
       metodo_pago: metodo,
     };
+    if (desc && descuento > 0) {
+      venta.descuento = { tipo: desc.tipo, valor: leerPrecio(desc.valor), motivo: (desc.motivo || "").trim() || null };
+    }
     // Misma llave mientras el ticket sea el mismo: si se corta el wifi y se toca
     // de nuevo, no se carga dos veces. Si cambió algo, es otra venta
     const firma = JSON.stringify(venta);
@@ -240,6 +322,7 @@ export default function Mostrador({ sesion: sesionPanel }) {
         nombre: pedido.nombre,
         metodo: pedido.metodo_pago,
         total: pedido.total,
+        descuento: Number(pedido.descuento_monto || 0),
         vuelto: vueltoReal !== null && vueltoReal >= 0 ? vueltoReal : null,
         distinto: Math.round(Number(pedido.total)) !== Math.round(total),
       });
@@ -413,9 +496,25 @@ export default function Mostrador({ sesion: sesionPanel }) {
               </div>
             )}
 
-            <div className="flex justify-between items-baseline num">
-              <span className="text-tenue">Total</span>
-              <b className="text-[26px] font-bold">{precio(total)}</b>
+            <Descuento desc={desc} error={errorDescuento} onCambiar={(d) => cambiar({ desc: d })} />
+
+            <div className="grid gap-0.5 num">
+              {descuento > 0 && (
+                <>
+                  <div className="flex justify-between text-sm">
+                    <span className="text-tenue">Subtotal</span>
+                    <span>{precio(subtotal)}</span>
+                  </div>
+                  <div className="flex justify-between text-sm text-rojo font-semibold">
+                    <span>Descuento{desc?.tipo === "porcentaje" ? ` ${leerPrecio(desc.valor)}%` : ""}</span>
+                    <span>−{precio(descuento)}</span>
+                  </div>
+                </>
+              )}
+              <div className="flex justify-between items-baseline">
+                <span className="text-tenue">Total</span>
+                <b className="text-[26px] font-bold">{precio(total)}</b>
+              </div>
             </div>
 
             {errorEnvio && (

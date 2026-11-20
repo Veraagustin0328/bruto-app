@@ -97,7 +97,7 @@ def venta_mostrador(
     response: Response,
     avisos: BackgroundTasks,
     db: Session = Depends(get_db),
-    _: Usuario = Depends(cantina),
+    usuario: Usuario = Depends(cantina),
     idempotency_key: str | None = Header(
         default=None,
         alias="Idempotency-Key",
@@ -110,7 +110,8 @@ def venta_mostrador(
     # calcula el backend igual que en la tienda
     clave = leer_clave(idempotency_key)
     try:
-        pedido, es_nuevo = crear_o_repetir(db, datos, clave)
+        # El usuario queda anotado si hace un descuento
+        pedido, es_nuevo = crear_o_repetir(db, datos, clave, usuario)
     except PedidoInvalido as e:
         raise a_400(e)
 

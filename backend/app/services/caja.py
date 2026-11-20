@@ -117,6 +117,9 @@ def _numeros(pedidos: list[Pedido]) -> dict:
         "vendido_app": _sumar(p for p in validos if canal(p) == "app" and _cobrado(p)),
         "vendido_mostrador": _sumar(p for p in validos if canal(p) == "mostrador" and _cobrado(p)),
         "efectivo_a_cobrar": _sumar(p for p in validos if p.metodo_pago == MetodoPago.efectivo and not _cobrado(p)),
+        # Lo que se descontó (mostrador a mano y take away de la app), de los pedidos válidos
+        "descuentos": sum((Decimal(p.descuento_monto or 0) for p in validos), Decimal(0)),
+        "pedidos_con_descuento": sum(1 for p in validos if (p.descuento_monto or 0) > 0),
         "cancelados": sum(1 for p in cancelados if not es_mp_sin_pagar(p)),
         "mp_sin_pagar": sum(1 for p in cancelados if es_mp_sin_pagar(p)),
         "_validos": validos,
@@ -175,11 +178,15 @@ def caja_del_dia(db: Session, fecha: date) -> dict:
     corte = settings.hora_corte_jornada
     por_hora = [{"hora": (corte + i) % 24, **horas[(corte + i) % 24]} for i in range(24)]
 
+    # Qué pedidos tuvieron descuento, de cuánto y quién lo hizo
+    con_descuento = [p for p in validos if (p.descuento_monto or 0) > 0]
+
     return {
         "fecha": fecha,
         "desde": inicio,
         "hasta": fin,
         **n,
+        "con_descuento": con_descuento,
         "ticket_promedio": promedio,
         "por_modo": por_modo,
         "por_canal": por_canal,

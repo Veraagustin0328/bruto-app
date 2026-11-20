@@ -7,6 +7,7 @@ from sqlalchemy import DateTime, Enum, ForeignKey, Integer, Numeric, String, Tex
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
 from app.database import Base
+from app.models.usuario import Usuario  # noqa: F401  (para la relación del descuento)
 
 
 class ModoPedido(str, enum.Enum):
@@ -33,6 +34,16 @@ METODOS_TIENDA = (MetodoPago.mercadopago, MetodoPago.efectivo)
 METODOS_MOSTRADOR = (MetodoPago.efectivo, MetodoPago.qr, MetodoPago.tarjeta, MetodoPago.transferencia)
 
 
+class TipoDescuento(str, enum.Enum):
+    monto = "monto"            # $2.000
+    porcentaje = "porcentaje"  # 10%
+
+
+class OrigenDescuento(str, enum.Enum):
+    mostrador = "mostrador"  # lo puso a mano la cantina al cobrar
+    takeaway = "takeaway"    # el % de take away de Configuración (pedidos de la app)
+
+
 class EstadoPago(str, enum.Enum):
     pendiente = "pendiente"
     aprobado = "aprobado"
@@ -50,6 +61,11 @@ class EstadoPedido(str, enum.Enum):
 
 def nuevo_codigo() -> str:
     return uuid4().hex
+
+
+def _subtotal_por_defecto(contexto):
+    # Si nadie lo puso (sin descuento), el subtotal es el total
+    return contexto.get_current_parameters()["total"]
 
 
 class Pedido(Base):
@@ -92,7 +108,20 @@ class Pedido(Base):
         Enum(EstadoPedido, native_enum=False), index=True
     )
 
+    # subtotal = la suma de los items (con extras). total = subtotal - descuento_monto.
+    # Los dos los calcula el backend, nunca el celu
+    subtotal: Mapped[Decimal] = mapped_column(Numeric(12, 2), default=_subtotal_por_defecto)
     total: Mapped[Decimal] = mapped_column(Numeric(12, 2))
+
+    # Descuento (si hubo). Se guarda lo que se usó en ese momento: si después
+    # cambia el % de take away, los pedidos viejos quedan como estaban
+    descuento_tipo: Mapped[TipoDescuento | None] = mapped_column(Enum(TipoDescuento, native_enum=False))
+    descuento_valor: Mapped[Decimal | None] = mapped_column(Numeric(12, 2))  # el 10 de 10% o los $2.000
+    descuento_monto: Mapped[Decimal] = mapped_column(Numeric(12, 2), default=0)  # lo que se descontó en pesos
+    descuento_origen: Mapped[OrigenDescuento | None] = mapped_column(Enum(OrigenDescuento, native_enum=False))
+    descuento_motivo: Mapped[str | None] = mapped_column(String(120))  # "amigo de Renzo"
+    # Quién lo aplicó (solo en el mostrador)
+    descuento_usuario_id: Mapped[int | None] = mapped_column(ForeignKey("usuarios.id", ondelete="SET NULL"))
 
     mp_preference_id: Mapped[str | None] = mapped_column(String(100))
     mp_payment_id: Mapped[str | None] = mapped_column(String(100))
@@ -110,6 +139,12 @@ class Pedido(Base):
     items: Mapped[list["PedidoItem"]] = relationship(
         back_populates="pedido", cascade="all, delete-orphan"
     )
+    descuento_usuario: Mapped["Usuario | None"] = relationship(lazy="joined")
+
+    @property
+    def descuento_por(self) -> str | None:
+        # El nombre de quien hizo el descuento, para la caja
+        return self.descuento_usuario.nombre if self.descuento_usuario else None
 
 
 class PedidoItem(Base):

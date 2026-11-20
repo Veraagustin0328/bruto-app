@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { panel } from "../api";
-import { haceCuanto, horaDe, minutosDesde, numeroPedido, precio, telefono, textoOpciones } from "../lib/formato";
+import { haceCuanto, horaDe, minutosDesde, numeroPedido, precio, telefono, textoDescuento, textoOpciones } from "../lib/formato";
 import { CLASE_MODO, NOMBRE_METODO, NOMBRE_MODO } from "../lib/pedido";
 import useSonido from "../lib/sonido";
 import { AvisoConexion, AvisoSonido, Avisos, Boton, EnVivo, useAvisos } from "./comunes";
@@ -111,6 +111,12 @@ function TarjetaPedido({ p, nuevo, ahora, onActualizado, avisar }) {
         {p.notas && <li className="text-naranja text-[12.5px] font-semibold">Nota: {p.notas}</li>}
       </ul>
 
+      {p.descuento_monto > 0 && (
+        <p className="text-rojo text-[12.5px] font-semibold num">
+          Descuento −{precio(p.descuento_monto)} ({textoDescuento(p)})
+          {p.descuento_por && <span className="font-normal"> · lo hizo {p.descuento_por}</span>}
+        </p>
+      )}
       <div className="flex justify-between items-center gap-2 flex-wrap">
         <Cobro p={p} />
         {/* Comer acá: si no lo encuentran en la cancha, lo llaman */}
