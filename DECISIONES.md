@@ -613,3 +613,9 @@ Todo en la rama `cambios-renzo-2`. No hubo push, ni deploy, ni merge, y no se to
 - Borrar pide confirmación y sugiere apagarla si solo anda mal ese día.
 - Moví las flechitas ▲▼ de la carta a `comunes.jsx` y las uso también en canchas y apps.
 - Uber Eats no está en el seed; Renzo puede cargar la que quiera (hay un test con eso).
+
+**4 · Mercado Pago**
+- Revisé el flujo y sigue igual: "Pagar con Mercado Pago" → crea el pedido en `pendiente_pago` → `POST /api/pagos/{codigo}/preferencia` → `init_point` de Checkout Pro → paga → vuelve a `/pedido/:codigo` (las tres `back_urls`) → el celu llama a `/verificar` y ve el estado. Quedó un test con el recorrido entero.
+- **Monto final:** si el total del pedido no es la suma de los items (o sea, hubo descuento), la preferencia va con **un solo renglón** "BRUTO pedido #012 (1x Animal, ...)" por el total final. MP no acepta items negativos y el webhook ya compara lo cobrado contra `pedido.total`. Sin descuento, siguen yendo item por item como antes.
+- **Sin credenciales:** `GET /api/tienda/estado` trae `mercadopago: false` cuando no hay `MP_ACCESS_TOKEN`, y el checkout no muestra la opción (queda solo efectivo, sin errores). Si igual llega un pedido con MP, el backend lo frena antes de crearlo (400 "Ahora no se puede pagar con Mercado Pago. Elegí efectivo"), así no queda un pedido que nadie puede pagar.
+- En los tests hago de cuenta que hay credenciales (fixture `mp_con_credenciales` en `conftest.py`); sin el fixture `mp` igual nunca se habla con MP de verdad.

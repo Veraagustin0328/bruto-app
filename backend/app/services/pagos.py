@@ -49,6 +49,11 @@ MENSAJE_EN_PROCESO = (
 MENSAJE_YA_PAGO = "Este pedido ya está pago. Actualizá la pantalla para verlo"
 
 
+def mp_configurado() -> bool:
+    # Sin token en el .env la tienda no ofrece Mercado Pago (solo efectivo)
+    return bool(settings.mp_access_token)
+
+
 def cliente_mp() -> mercadopago.SDK:
     if not settings.mp_access_token:
         raise ErrorMercadoPago("Falta MP_ACCESS_TOKEN en el .env")
@@ -65,6 +70,32 @@ def titulo_item(item) -> str:
         for o in item.opciones
     ]
     return f"{item.nombre_producto} ({', '.join(extras)})" if extras else item.nombre_producto
+
+
+def items_para_mp(pedido: Pedido) -> list[dict]:
+    """Lo que ve el cliente en MP. Si la suma de los items da el total, van uno
+    por uno; si no (hubo descuento, ej. take away), va un solo renglón con el
+    total final: MP no acepta items negativos y tiene que cobrar justo el total"""
+    suma = sum((Decimal(i.precio_unitario) * i.cantidad for i in pedido.items), Decimal(0))
+    if abs(suma - Decimal(pedido.total)) <= Decimal("0.01"):
+        return [
+            {
+                "id": str(item.producto_id or item.id),
+                "title": titulo_item(item),
+                "quantity": item.cantidad,
+                "unit_price": float(item.precio_unitario),
+                "currency_id": "ARS",
+            }
+            for item in pedido.items
+        ]
+    detalle = ", ".join(f"{i.cantidad}x {i.nombre_producto}" for i in pedido.items)
+    return [{
+        "id": f"pedido-{pedido.numero}",
+        "title": f"BRUTO pedido #{pedido.numero:03d} ({detalle})"[:250],
+        "quantity": 1,
+        "unit_price": float(pedido.total),
+        "currency_id": "ARS",
+    }]
 
 
 def crear_preferencia(db: Session, codigo: str) -> dict:
@@ -93,16 +124,7 @@ def crear_preferencia(db: Session, codigo: str) -> dict:
     vuelta = f"{settings.frontend_url}/pedido/{pedido.codigo}"
 
     datos = {
-        "items": [
-            {
-                "id": str(item.producto_id or item.id),
-                "title": titulo_item(item),
-                "quantity": item.cantidad,
-                "unit_price": float(item.precio_unitario),
-                "currency_id": "ARS",
-            }
-            for item in pedido.items
-        ],
+        "items": items_para_mp(pedido),  # suman justo el total final (con descuento si hay)
         "payer": {"name": pedido.nombre, "surname": pedido.apellido},
         # Con esto encontramos el pedido cuando MP nos avise
         "external_reference": pedido.codigo,

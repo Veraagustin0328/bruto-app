@@ -207,6 +207,7 @@ class EstadoTienda(BaseModel):
     apps_delivery: list[AppDeliveryTienda]  # las prendidas, en orden. Vacía = no hay delivery
     horario_hoy: HorarioOut | None
     ubicaciones: list[UbicacionTienda]  # solo las activas, en orden
+    mercadopago: bool = False  # false = el servidor no tiene credenciales de MP: solo efectivo
 
 
 class PausaIn(BaseModel):

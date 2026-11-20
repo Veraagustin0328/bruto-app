@@ -219,7 +219,10 @@ export default function Checkout({ paso, irA, eleccion, onCambiarModo, estadoTie
   const [nombre, setNombre] = useState(borrador.nombre ?? guardados.nombre ?? "");
   const [apellido, setApellido] = useState(borrador.apellido ?? guardados.apellido ?? "");
   const [telefono, setTelefono] = useState(borrador.telefono ?? guardados.telefono ?? "");
-  const [metodo, setMetodo] = useState(borrador.metodo || "mercadopago");
+  const [metodoElegido, setMetodo] = useState(borrador.metodo || "mercadopago");
+  // Si el servidor no tiene credenciales de MP, ni se ofrece: solo efectivo
+  const hayMp = estadoTienda?.mercadopago !== false;
+  const metodo = hayMp ? metodoElegido : "efectivo";
   const [errores, setErrores] = useState({});
   const [errorEnvio, setErrorEnvio] = useState(null);
   const [enviando, setEnviando] = useState(false);
@@ -227,8 +230,8 @@ export default function Checkout({ paso, irA, eleccion, onCambiarModo, estadoTie
   const enviandoRef = useRef(false); // para que dos toques rápidos no manden dos pedidos
 
   useEffect(() => {
-    sesion.guardar(CLAVES.borrador, { nombre, apellido, telefono, metodo, ubicacion_id: ubicacionId });
-  }, [nombre, apellido, telefono, metodo, ubicacionId]);
+    sesion.guardar(CLAVES.borrador, { nombre, apellido, telefono, metodo: metodoElegido, ubicacion_id: ubicacionId });
+  }, [nombre, apellido, telefono, metodoElegido, ubicacionId]);
 
   useEffect(() => {
     window.scrollTo(0, 0);
@@ -446,14 +449,16 @@ export default function Checkout({ paso, irA, eleccion, onCambiarModo, estadoTie
 
         <Pregunta>¿Cómo pagás?</Pregunta>
         <div role="radiogroup" aria-label="Cómo pagás" className="grid gap-2">
-          <OpcionPago
-            on={metodo === "mercadopago"}
-            onElegir={() => setMetodo("mercadopago")}
-            logo="MP"
-            colorLogo="bg-mp text-white"
-            titulo="Mercado Pago"
-            bajada="Tarjeta, dinero en cuenta o QR"
-          />
+          {hayMp && (
+            <OpcionPago
+              on={metodo === "mercadopago"}
+              onElegir={() => setMetodo("mercadopago")}
+              logo="MP"
+              colorLogo="bg-mp text-white"
+              titulo="Mercado Pago"
+              bajada="Tarjeta, dinero en cuenta o QR"
+            />
+          )}
           <OpcionPago
             on={metodo === "efectivo"}
             onElegir={() => setMetodo("efectivo")}

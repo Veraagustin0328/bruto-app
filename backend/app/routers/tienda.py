@@ -11,6 +11,8 @@ from app.models import Categoria, GrupoOpciones, Producto
 from app.schemas.catalogo import CategoriaOut
 from app.schemas.config import EstadoTienda
 from app.schemas.pedido import PedidoNuevo, PedidoOut
+from app.models import MetodoPago
+from app.services import pagos
 from app.services.config import estado_tienda, motivo_para_no_aceptar
 from app.services.pedidos import (
     PedidoInvalido,
@@ -53,8 +55,9 @@ def ver_menu(db: Session = Depends(get_db)):
 
 @router.get("/estado", response_model=EstadoTienda)
 def ver_estado(db: Session = Depends(get_db)):
-    # Para el cartel de "Cantina abierta" / "Cerrado" y el botón de delivery
-    return estado_tienda(db)
+    # Para el cartel de "Cantina abierta" / "Cerrado", el botón de delivery
+    # y si se ofrece Mercado Pago
+    return {**estado_tienda(db), "mercadopago": pagos.mp_configurado()}
 
 
 def leer_clave(clave: str | None) -> str | None:
@@ -102,6 +105,13 @@ def hacer_pedido(
     motivo = motivo_para_no_aceptar(db)
     if motivo:
         raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail=motivo)
+
+    # Sin credenciales de MP el front ni lo ofrece; si llega igual, que no quede un pedido sin poder pagarse
+    if datos.metodo_pago == MetodoPago.mercadopago and not pagos.mp_configurado():
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail="Ahora no se puede pagar con Mercado Pago. Elegí efectivo",
+        )
 
     # La tienda es pública: freno a los que mandan pedidos en ráfaga
     ip = limites.ip_del_cliente(request)

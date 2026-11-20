@@ -65,6 +65,16 @@ def limpiar_memoria():
     yield
 
 
+@pytest.fixture(autouse=True)
+def mp_con_credenciales(monkeypatch):
+    # Los tests hacen de cuenta que el servidor tiene MP configurado (si no, la
+    # tienda no acepta pedidos con MP). Igual nunca habla con MP de verdad: sin
+    # el fixture `mp`, cliente_mp() falla como si no hubiera token
+    from app.services import pagos
+
+    monkeypatch.setattr(pagos, "mp_configurado", lambda: True)
+
+
 @pytest.fixture
 def db():
     with SessionLocal() as sesion:

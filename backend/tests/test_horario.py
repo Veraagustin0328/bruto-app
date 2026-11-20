@@ -84,6 +84,7 @@ def test_estado_abierto(client, db, horario_inicial, monkeypatch):
     assert r.status_code == 200
     estado = r.json()
     assert len(estado.pop("ubicaciones")) == 12  # las canchas, ver test_t4_ubicaciones
+    estado.pop("mercadopago")  # ver test_t4_mercadopago
     assert estado == {
         "abierto": True, "pausado": False, "acepta_pedidos": True, "mensaje": None,
         "apps_delivery": [],
