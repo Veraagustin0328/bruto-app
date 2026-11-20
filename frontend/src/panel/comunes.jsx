@@ -70,6 +70,21 @@ export function Interruptor({ prendido, onCambiar, etiqueta, disabled = false, g
   );
 }
 
+// Las flechitas ▲▼ para ordenar (carta, apps de delivery, canchas)
+export function Flechas({ etiqueta, primero, ultimo, onMover, disabled }) {
+  const clase = "w-7 h-6 rounded-md bg-gris text-tenue text-[11px] leading-none grid place-items-center disabled:opacity-30 hover:text-texto";
+  return (
+    <span className="flex flex-col gap-0.5 flex-none">
+      <button type="button" className={clase} disabled={disabled || primero} onClick={() => onMover(-1)} aria-label={`Subir ${etiqueta}`}>
+        ▲
+      </button>
+      <button type="button" className={clase} disabled={disabled || ultimo} onClick={() => onMover(1)} aria-label={`Bajar ${etiqueta}`}>
+        ▼
+      </button>
+    </span>
+  );
+}
+
 // "¿Seguro?" adentro de la página (nada de window.confirm)
 export function Confirmar({ texto, si = "Sí", no = "No, dejalo", ocupado = false, onSi, onNo }) {
   return (

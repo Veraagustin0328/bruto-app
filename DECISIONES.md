@@ -603,3 +603,13 @@ Todo en la rama `cambios-renzo-2`. No hubo push, ni deploy, ni merge, y no se to
 - Comer acá va directo a la carta (se fue la pantalla "¿Dónde estás?"). La cancha se elige en el checkout, arriba de todo ("Estoy en frente de:", grilla de 3 columnas). Si toca Continuar sin elegir, se marca en rojo y sube. La elección queda en el borrador de la pestaña; si Renzo apaga esa cancha en el medio, se le pide que elija otra.
 - Delivery sin apps: el botón no sale. Si alguien entra igual con un link directo a `?paso=delivery`, ve "Hoy no hay delivery" con un botón Volver.
 - Agregué el color `rojo` (#ef4444) al tema para lo malo (errores, descuentos, cancelados), como pide la tarea.
+
+**3 · Apps de delivery con prender/apagar**
+- Lo que faltaba en la tabla: `activa` y `logo_url`. Además **renombré `link` a `url`** (en la base y en la API) para que se llame como en la tarea. La migración (`a4d2e8f1c6b3`) deja **prendidas las que ya estaban** (antes se mostraban todas) y suma PedidosYa y Rappi apagadas y con url vacía, salvo que ya hubiera una con ese nombre (sin importar mayúsculas ni espacios… ojo: "Pedidos Ya" con espacio cuenta como otra; si Renzo ya la había cargado así, va a ver las dos y puede borrar una).
+- **Cambio en el backend que ya andaba:** se fue `PUT /api/config/delivery` (la lista entera). Ahora es una por una, como los productos: `POST /api/config/delivery` (alta, arranca apagada), `PATCH /api/config/delivery/{id}` (nombre, url, logo, `activa`), `DELETE /api/config/delivery/{id}` y `PUT /api/config/delivery/orden`. Solo admin, avisan `config_actualizada`.
+- No se puede prender sin url (400 "Cargale el link (https://) antes de prenderla"), ni dejar sin url una prendida. La url y el logo, si vienen, tienen que ser `https://` sin espacios.
+- La tienda (`/api/tienda/estado`) solo trae las prendidas con url: `{nombre, url, logo_url}`.
+- El logo es un link https (no subida de archivo): todavía no hay storage externo para imágenes en producción (ver B8). Sin logo sale la inicial con el color de la app, como antes.
+- Borrar pide confirmación y sugiere apagarla si solo anda mal ese día.
+- Moví las flechitas ▲▼ de la carta a `comunes.jsx` y las uso también en canchas y apps.
+- Uber Eats no está en el seed; Renzo puede cargar la que quiera (hay un test con eso).

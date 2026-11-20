@@ -2,7 +2,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { carta as api } from "../../api";
 import { claseInput } from "../../componentes/Controles";
 import { leerPrecio, precio } from "../../lib/formato";
-import { AvisoConexion, Avisos, Boton, Confirmar, EnVivo, Esqueleto, Interruptor, Titulo, useAncho, useAvisos } from "../comunes";
+import { AvisoConexion, Avisos, Boton, Confirmar, EnVivo, Esqueleto, Flechas, Interruptor, Titulo, useAncho, useAvisos } from "../comunes";
 import Marco from "../Marco";
 import useEventosPanel from "../useEventosPanel";
 import Aumento from "./Aumento";
@@ -18,20 +18,6 @@ function mover(lista, i, dir) {
   if (j < 0 || j >= sig.length) return lista;
   [sig[i], sig[j]] = [sig[j], sig[i]];
   return sig;
-}
-
-function Flechas({ etiqueta, primero, ultimo, onMover, disabled }) {
-  const clase = "w-7 h-6 rounded-md bg-gris text-tenue text-[11px] leading-none grid place-items-center disabled:opacity-30 hover:text-texto";
-  return (
-    <span className="flex flex-col gap-0.5 flex-none">
-      <button type="button" className={clase} disabled={disabled || primero} onClick={() => onMover(-1)} aria-label={`Subir ${etiqueta}`}>
-        ▲
-      </button>
-      <button type="button" className={clase} disabled={disabled || ultimo} onClick={() => onMover(1)} aria-label={`Bajar ${etiqueta}`}>
-        ▼
-      </button>
-    </span>
-  );
 }
 
 // Tocar el precio lo deja editar ahí mismo. Enter o ✓ guarda, Escape o ✕ cancela

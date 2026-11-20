@@ -2,7 +2,7 @@ import { useCallback, useEffect, useState } from "react";
 import { config as api, tienda } from "../api";
 import { Campo, claseInput } from "../componentes/Controles";
 import { hora } from "../lib/formato";
-import { AvisoConexion, Avisos, Boton, EnVivo, Esqueleto, Interruptor, Titulo, useAvisos } from "./comunes";
+import { AvisoConexion, Avisos, Boton, Confirmar, EnVivo, Esqueleto, Flechas, Interruptor, Titulo, useAvisos } from "./comunes";
 import Marco from "./Marco";
 import Pausa from "./Pausa";
 import useEventosPanel from "./useEventosPanel";
@@ -232,7 +232,8 @@ function Ubicaciones({ inicial, onGuardado, avisar }) {
       </p>
       <ul className="grid gap-1.5">
         {inicial.map((u, i) => (
-          <li key={u.id} className={`rounded-xl bg-carbon pl-2 pr-1.5 py-1.5 flex items-center gap-2 ${u.activa ? "" : "opacity-60"}`}>
+          <li key={u.id} className={`rounded-xl bg-carbon px-2 py-1.5 flex items-center gap-2 ${u.activa ? "" : "opacity-60"}`}>
+            <Flechas etiqueta={u.nombre} primero={i === 0} ultimo={i === inicial.length - 1} disabled={ocupado} onMover={(d) => mover(i, d)} />
             <input
               aria-label={`Nombre de ${u.nombre}`}
               className={`${claseInput} py-1.5 flex-1 min-w-0`}
@@ -249,12 +250,6 @@ function Ubicaciones({ inicial, onGuardado, avisar }) {
               etiqueta={`${u.nombre}: ${u.activa ? "prendida" : "apagada"}`}
               onCambiar={(v) => hacer(() => api.editarUbicacion(u.id, { activa: v }), `${u.nombre} ${v ? "prendida" : "apagada"}`)}
             />
-            <Boton secundario disabled={ocupado || i === 0} onClick={() => mover(i, -1)} aria-label={`Subir ${u.nombre}`}>
-              ↑
-            </Boton>
-            <Boton secundario disabled={ocupado || i === inicial.length - 1} onClick={() => mover(i, 1)} aria-label={`Bajar ${u.nombre}`}>
-              ↓
-            </Boton>
           </li>
         ))}
       </ul>
@@ -271,129 +266,210 @@ function Ubicaciones({ inicial, onGuardado, avisar }) {
           + Agregar
         </Boton>
       </form>
-      {error && <p className="p-3 rounded-xl bg-naranja/15 text-naranja text-sm">{error}</p>}
+      {error && <p className="p-3 rounded-xl bg-rojo/15 text-rojo text-sm">{error}</p>}
     </>
   );
 }
 
 const MAX_APPS = 10; // lo mismo que acepta el backend
+const esHttps = (t) => /^https:\/\/\S+$/.test((t || "").trim());
 
-// Las apps de delivery: Renzo las agrega, edita y borra. Se guardan todas juntas
-function AppsDelivery({ inicial, onGuardado, avisar }) {
-  const [apps, setApps] = useState(() => inicial.map((a, i) => ({ ...a, id: i })));
-  const [guardando, setGuardando] = useState(false);
-  const [error, setError] = useState(null);
+function dominio(url) {
+  try {
+    return new URL(url).hostname.replace(/^www\./, "");
+  } catch {
+    return url;
+  }
+}
+
+// Alta y edición de una app: nombre, link de la tienda de BRUTO y logo (opcional)
+function FormApp({ inicial, onGuardar, onCancelar }) {
+  const [nombre, setNombre] = useState(inicial?.nombre || "");
+  const [url, setUrl] = useState(inicial?.url || "");
+  const [logo, setLogo] = useState(inicial?.logo_url || "");
   const [errores, setErrores] = useState({});
-  const firma = (lista) => JSON.stringify(lista.map((a) => [a.nombre.trim(), a.link.trim()]));
-  const sinCambios = firma(apps) === firma(inicial);
+  const [error, setError] = useState(null);
+  const [guardando, setGuardando] = useState(false);
+  const id = inicial ? `app-${inicial.id}` : "app-nueva";
 
-  const cambiar = (id, cambios) => {
-    setApps((as) => as.map((a) => (a.id === id ? { ...a, ...cambios } : a)));
-    setErrores((e) => ({ ...e, [id]: null }));
-  };
-  const mover = (i, delta) =>
-    setApps((as) => {
-      const sig = [...as];
-      [sig[i], sig[i + delta]] = [sig[i + delta], sig[i]];
-      return sig;
-    });
-
-  async function guardar() {
-    const e = {};
-    const vistos = new Set();
-    for (const a of apps) {
-      const nombre = a.nombre.trim();
-      const link = a.link.trim();
-      if (!nombre) e[a.id] = "Ponele un nombre";
-      else if (vistos.has(nombre.toLowerCase())) e[a.id] = "Ya hay otra app con este nombre";
-      else if (!/^https:\/\/.+/.test(link)) e[a.id] = "El link tiene que empezar con https://";
-      vistos.add(nombre.toLowerCase());
-    }
-    setErrores(e);
-    if (Object.values(e).some(Boolean)) return;
-
+  async function guardar(e) {
+    e.preventDefault();
+    const err = {};
+    if (!nombre.trim()) err.nombre = "Ponele un nombre";
+    if (url.trim() && !esHttps(url)) err.url = "El link tiene que empezar con https://";
+    if (logo.trim() && !esHttps(logo)) err.logo = "El link del logo tiene que empezar con https://";
+    if (inicial?.activa && !url.trim()) err.url = "Está prendida: para sacarle el link, apagala primero";
+    setErrores(err);
+    if (Object.keys(err).length) return;
     setGuardando(true);
     setError(null);
     try {
-      onGuardado(await api.delivery(apps.map((a) => ({ nombre: a.nombre.trim(), link: a.link.trim() }))));
-      avisar(apps.length ? "Apps de delivery guardadas" : "Listo: la tienda dice que no hay delivery");
-    } catch (err) {
-      setError(err.message);
-    } finally {
+      await onGuardar({ nombre: nombre.trim(), url: url.trim(), logo_url: logo.trim() || null });
+    } catch (ex) {
+      setError(ex.message);
       setGuardando(false);
     }
   }
 
   return (
+    <form onSubmit={guardar} className="grid gap-2 p-3 rounded-xl bg-carbon border border-linea">
+      <Campo etiqueta="Nombre" id={`${id}-nombre`} error={errores.nombre}>
+        <input id={`${id}-nombre`} className={`${claseInput} py-2`} maxLength={40} placeholder="PedidosYa" value={nombre} onChange={(e) => setNombre(e.target.value)} autoFocus />
+      </Campo>
+      <Campo etiqueta="Link de la tienda de BRUTO en la app" id={`${id}-url`} error={errores.url} ayuda="Sin link se puede guardar, pero no se puede prender.">
+        <input
+          id={`${id}-url`}
+          type="url"
+          inputMode="url"
+          className={`${claseInput} py-2`}
+          maxLength={500}
+          placeholder="https://www.pedidosya.com.ar/restaurantes/mendoza/bruto..."
+          value={url}
+          aria-invalid={!!errores.url}
+          onChange={(e) => setUrl(e.target.value)}
+        />
+      </Campo>
+      <Campo etiqueta="Logo (opcional)" id={`${id}-logo`} error={errores.logo} ayuda="Link https a una imagen cuadrada. Sin logo sale la inicial.">
+        <input id={`${id}-logo`} type="url" inputMode="url" className={`${claseInput} py-2`} maxLength={500} placeholder="https://..." value={logo} onChange={(e) => setLogo(e.target.value)} />
+      </Campo>
+      {error && <p className="p-2.5 rounded-lg bg-rojo/15 text-rojo text-sm">{error}</p>}
+      <div className="flex justify-end gap-2">
+        <Boton secundario disabled={guardando} onClick={onCancelar}>
+          Cancelar
+        </Boton>
+        <Boton type="submit" disabled={guardando}>
+          {guardando ? "Guardando..." : inicial ? "Guardar" : "Agregar"}
+        </Boton>
+      </div>
+    </form>
+  );
+}
+
+// Una fila de la lista, como los productos de la carta: switch para prender o apagar
+function FilaApp({ app, primero, ultimo, ocupado, onMover, onEditar, onSwitch, onBorrar }) {
+  const [borrando, setBorrando] = useState(false);
+  const sinUrl = !app.url;
+  return (
+    <li className={`rounded-xl bg-carbon ${app.activa ? "" : "text-tenue"}`}>
+      <div className="flex items-center gap-2 px-2.5 py-2">
+        <Flechas etiqueta={app.nombre} primero={primero} ultimo={ultimo} disabled={ocupado} onMover={onMover} />
+        {app.logo_url ? (
+          <img src={app.logo_url} alt="" className="w-8 h-8 flex-none rounded-lg object-cover bg-gris" />
+        ) : (
+          <span className="w-8 h-8 flex-none rounded-lg bg-gris grid place-items-center font-display text-[18px]" aria-hidden="true">
+            {app.nombre.charAt(0).toUpperCase()}
+          </span>
+        )}
+        <div className="flex-1 min-w-0 text-[13.5px] leading-tight">
+          <span className="font-medium block truncate">{app.nombre}</span>
+          {sinUrl ? (
+            <small className="text-alerta">Sin link: cargalo para poder prenderla</small>
+          ) : (
+            <a href={app.url} target="_blank" rel="noopener noreferrer" className="text-tenue text-[12px] hover:underline truncate block">
+              {dominio(app.url)} ↗
+            </a>
+          )}
+        </div>
+        <Interruptor
+          prendido={app.activa}
+          disabled={ocupado || (sinUrl && !app.activa)}
+          onCambiar={onSwitch}
+          etiqueta={`${app.nombre}: ${app.activa ? "prendida" : "apagada"}`}
+        />
+        <button type="button" onClick={onEditar} disabled={ocupado} className="w-8 h-8 flex-none rounded-lg bg-gris text-tenue hover:text-texto" aria-label={`Editar ${app.nombre}`} title="Editar">
+          ✎
+        </button>
+        <button type="button" onClick={() => setBorrando(true)} disabled={ocupado} className="w-8 h-8 flex-none rounded-lg bg-rojo/15 text-rojo" aria-label={`Borrar ${app.nombre}`} title="Borrar">
+          ✕
+        </button>
+      </div>
+      {borrando && (
+        <div className="px-2.5 pb-2.5">
+          <Confirmar texto={`¿Borrar ${app.nombre}? Si solo anda mal hoy, mejor apagala.`} si="Sí, borrar" ocupado={ocupado} onSi={onBorrar} onNo={() => setBorrando(false)} />
+        </div>
+      )}
+    </li>
+  );
+}
+
+// Las apps de delivery: el botón Delivery de la tienda muestra las prendidas, en este orden
+function AppsDelivery({ inicial, onGuardado, avisar }) {
+  const [editando, setEditando] = useState(null); // id, "nueva" o null
+  const [ocupado, setOcupado] = useState(false);
+
+  async function hacer(accion, textoOk) {
+    setOcupado(true);
+    try {
+      onGuardado(await accion());
+      if (textoOk) avisar(textoOk);
+    } catch (e) {
+      avisar(e.message, "error");
+    } finally {
+      setOcupado(false);
+    }
+  }
+
+  function mover(i, delta) {
+    const ids = inicial.map((a) => a.id);
+    [ids[i], ids[i + delta]] = [ids[i + delta], ids[i]];
+    hacer(() => api.ordenarApps(ids));
+  }
+
+  const prendidas = inicial.filter((a) => a.activa).length;
+  return (
     <>
-      {apps.length === 0 ? (
-        <p className="text-tenue text-sm rounded-xl bg-carbon px-3 py-3">No hay ninguna app cargada: el botón Delivery de la tienda dice que por ahora no hay delivery.</p>
-      ) : (
-        <ul className="grid gap-2">
-          {apps.map((a, i) => (
-            <li key={a.id} className="rounded-xl bg-carbon p-3 grid gap-2">
-              <div className="grid grid-cols-[1fr_auto] gap-2 items-end">
-                <Campo etiqueta="Nombre" id={`app-nombre-${a.id}`}>
-                  <input id={`app-nombre-${a.id}`} className={`${claseInput} py-2`} maxLength={40} placeholder="PedidosYa" value={a.nombre} onChange={(e) => cambiar(a.id, { nombre: e.target.value })} />
-                </Campo>
-                <div className="flex gap-1 pb-0.5">
-                  <Boton secundario disabled={i === 0} onClick={() => mover(i, -1)} aria-label={`Subir ${a.nombre || "app"}`}>
-                    ↑
-                  </Boton>
-                  <Boton secundario disabled={i === apps.length - 1} onClick={() => mover(i, 1)} aria-label={`Bajar ${a.nombre || "app"}`}>
-                    ↓
-                  </Boton>
-                  <Boton peligro onClick={() => setApps((as) => as.filter((x) => x.id !== a.id))} aria-label={`Borrar ${a.nombre || "app"}`}>
-                    Borrar
-                  </Boton>
-                </div>
-              </div>
-              <Campo etiqueta="Link de la tienda de BRUTO en la app" id={`app-link-${a.id}`} error={errores[a.id]}>
-                <input
-                  id={`app-link-${a.id}`}
-                  type="url"
-                  inputMode="url"
-                  className={`${claseInput} py-2`}
-                  maxLength={500}
-                  placeholder="https://www.pedidosya.com.ar/restaurantes/mendoza/bruto..."
-                  value={a.link}
-                  aria-invalid={!!errores[a.id]}
-                  onChange={(e) => cambiar(a.id, { link: e.target.value })}
+      <p className="text-tenue text-[13px]">
+        {prendidas === 0
+          ? "Ninguna prendida: el botón Delivery no le aparece al cliente."
+          : `${prendidas} ${prendidas === 1 ? "prendida" : "prendidas"}. Si una anda mal, apagala y listo.`}
+      </p>
+      {inicial.length > 0 && (
+        <ul className="grid gap-1.5">
+          {inicial.map((a, i) =>
+            editando === a.id ? (
+              <li key={a.id}>
+                <FormApp
+                  inicial={a}
+                  onCancelar={() => setEditando(null)}
+                  onGuardar={async (datos) => {
+                    onGuardado(await api.editarApp(a.id, datos));
+                    setEditando(null);
+                    avisar(`${datos.nombre} guardada`);
+                  }}
                 />
-              </Campo>
-              {/^https:\/\/.+/.test(a.link.trim()) && (
-                <a href={a.link.trim()} target="_blank" rel="noopener noreferrer" className="text-naranja text-[13px] font-semibold justify-self-start">
-                  Probar el link ↗
-                </a>
-              )}
-            </li>
-          ))}
+              </li>
+            ) : (
+              <FilaApp
+                key={a.id}
+                app={a}
+                primero={i === 0}
+                ultimo={i === inicial.length - 1}
+                ocupado={ocupado}
+                onMover={(d) => mover(i, d)}
+                onEditar={() => setEditando(a.id)}
+                onSwitch={(v) => hacer(() => api.editarApp(a.id, { activa: v }), `${a.nombre} ${v ? "prendida" : "apagada"}`)}
+                onBorrar={() => hacer(() => api.borrarApp(a.id), `${a.nombre} borrada`)}
+              />
+            ),
+          )}
         </ul>
       )}
-      <div className="flex flex-wrap items-center justify-between gap-2">
-        <Boton
-          secundario
-          disabled={apps.length >= MAX_APPS}
-          onClick={() => setApps((as) => [...as, { id: Date.now(), nombre: as.length ? "" : "PedidosYa", link: "" }])}
-        >
-          + Agregar app
-        </Boton>
-        {!sinCambios && (
-          <div className="flex gap-2">
-            <Boton secundario disabled={guardando} onClick={() => {
-              setApps(inicial.map((x, j) => ({ ...x, id: j })));
-              setErrores({});
-              setError(null);
-            }}>
-              Deshacer
-            </Boton>
-            <Boton grande disabled={guardando} onClick={guardar}>
-              {guardando ? "Guardando..." : "Guardar apps"}
-            </Boton>
-          </div>
-        )}
-      </div>
-      {error && <p className="p-3 rounded-xl bg-naranja/15 text-naranja text-sm">{error}</p>}
+      {editando === "nueva" ? (
+        <FormApp
+          onCancelar={() => setEditando(null)}
+          onGuardar={async (datos) => {
+            onGuardado(await api.crearApp(datos));
+            setEditando(null);
+            avisar(`${datos.nombre} agregada. Prendela cuando quieras que se vea`);
+          }}
+        />
+      ) : (
+        <div>
+          <Boton secundario disabled={ocupado || inicial.length >= MAX_APPS} onClick={() => setEditando("nueva")}>
+            + Agregar app
+          </Boton>
+        </div>
+      )}
     </>
   );
 }
@@ -455,12 +531,11 @@ export default function Configuracion({ sesion }) {
             )}
           </Tarjeta>
 
-          <Tarjeta titulo="Delivery" bajada="El botón Delivery de la tienda muestra una por una estas apps, en este orden. El delivery no pasa por nuestro sistema.">
+          <Tarjeta titulo="Delivery" bajada="El botón Delivery de la tienda muestra las prendidas, en este orden. El delivery no pasa por nuestro sistema.">
             {!datos ? (
               <Esqueleto alto="h-16" />
             ) : (
               <AppsDelivery
-                key={JSON.stringify(datos.apps_delivery)}
                 inicial={datos.apps_delivery}
                 onGuardado={(r) => {
                   setDatos(r);

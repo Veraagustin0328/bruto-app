@@ -182,7 +182,7 @@ export function Delivery({ estado, fallo, onVolver }) {
               {apps.map((a) => (
                 <li key={a.nombre}>
                   <a
-                    href={a.link}
+                    href={a.url}
                     target="_blank"
                     rel="noopener noreferrer"
                     className="flex items-center gap-4 p-4 rounded-2xl bg-carbon border border-gris hover:border-naranja active:scale-[0.99] transition"
@@ -196,7 +196,7 @@ export function Delivery({ estado, fallo, onVolver }) {
                     )}
                     <span className="flex-1 min-w-0">
                       <b className="block font-display font-normal text-[30px] leading-none tracking-wide truncate">Pedir por {a.nombre}</b>
-                      <small className="block text-tenue text-[12.5px] mt-1 truncate">{dominio(a.link)}</small>
+                      <small className="block text-tenue text-[12.5px] mt-1 truncate">{dominio(a.url)}</small>
                     </span>
                     <span className="text-naranja text-xl" aria-hidden="true">
                       ↗

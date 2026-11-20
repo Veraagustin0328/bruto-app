@@ -7,7 +7,7 @@ from sqlalchemy.orm import Session
 
 from app.config import settings
 from app.models.config import AppDelivery, Configuracion, Horario, Ubicacion
-from app.schemas.config import MAX_UBICACIONES
+from app.schemas.config import MAX_APPS_DELIVERY, MAX_UBICACIONES
 
 
 def ahora_local() -> datetime:
@@ -30,19 +30,67 @@ def horarios(db: Session) -> list[Horario]:
     return list(db.scalars(select(Horario).order_by(Horario.dia_semana)))
 
 
-def apps_delivery(db: Session) -> list[AppDelivery]:
-    return list(db.scalars(select(AppDelivery).order_by(AppDelivery.orden, AppDelivery.id)))
+def apps_delivery(db: Session, solo_activas: bool = False) -> list[AppDelivery]:
+    consulta = select(AppDelivery).order_by(AppDelivery.orden, AppDelivery.id)
+    if solo_activas:
+        # Prendida y con link: lo que ve el cliente
+        consulta = consulta.where(AppDelivery.activa.is_(True), AppDelivery.url != "")
+    return list(db.scalars(consulta))
 
 
-def cambiar_apps_delivery(db: Session, apps: list) -> list[AppDelivery]:
-    # Se reemplaza la lista entera (como el horario): lo que Renzo ve al guardar es lo que queda
-    for vieja in apps_delivery(db):
-        db.delete(vieja)
-    db.flush()
-    for orden, app in enumerate(apps):
-        db.add(AppDelivery(nombre=app.nombre, link=app.link, orden=orden))
+SIN_URL = "Cargale el link (https://) antes de prenderla"
+
+
+def _app_repetida(db: Session, nombre: str, menos_id: int | None = None) -> bool:
+    return any(a.nombre.lower() == nombre.lower() and a.id != menos_id for a in apps_delivery(db))
+
+
+def crear_app(db: Session, datos) -> AppDelivery:
+    todas = apps_delivery(db)
+    if len(todas) >= MAX_APPS_DELIVERY:
+        raise ConfigInvalida(f"Como mucho {MAX_APPS_DELIVERY} apps de delivery")
+    if _app_repetida(db, datos.nombre):
+        raise ConfigInvalida(f"Ya hay una app que se llama {datos.nombre}")
+    if datos.activa and not datos.url:
+        raise ConfigInvalida(SIN_URL)
+    app = AppDelivery(
+        nombre=datos.nombre, url=datos.url, activa=datos.activa, logo_url=datos.logo_url,
+        orden=max((a.orden for a in todas), default=-1) + 1,
+    )
+    db.add(app)
     db.commit()
-    return apps_delivery(db)
+    return app
+
+
+def editar_app(db: Session, app: AppDelivery, cambios) -> AppDelivery:
+    campos = cambios.model_fields_set
+    nombre = cambios.nombre if "nombre" in campos and cambios.nombre is not None else app.nombre
+    url = cambios.url if "url" in campos and cambios.url is not None else app.url
+    activa = cambios.activa if "activa" in campos and cambios.activa is not None else app.activa
+    if _app_repetida(db, nombre, app.id):
+        raise ConfigInvalida(f"Ya hay una app que se llama {nombre}")
+    # Si le borran el link a una prendida, no la dejo prendida sin link: aviso
+    if activa and not url:
+        raise ConfigInvalida(SIN_URL)
+    app.nombre, app.url, app.activa = nombre, url, activa
+    if "logo_url" in campos:
+        app.logo_url = cambios.logo_url
+    db.commit()
+    return app
+
+
+def borrar_app(db: Session, app: AppDelivery):
+    db.delete(app)
+    db.commit()
+
+
+def ordenar_apps(db: Session, ids: list[int]):
+    actuales = {a.id: a for a in apps_delivery(db)}
+    if len(ids) != len(set(ids)) or set(ids) != set(actuales):
+        raise ConfigInvalida("Mandá todos los ids, sin repetir ni agregar otros")
+    for posicion, id_ in enumerate(ids):
+        actuales[id_].orden = posicion
+    db.commit()
 
 
 class ConfigInvalida(Exception):
@@ -149,7 +197,7 @@ def estado_tienda(db: Session, ahora: datetime | None = None) -> dict:
         "pausado": pausado,
         "acepta_pedidos": abierto and not pausado,
         "mensaje": mensaje,
-        "apps_delivery": apps_delivery(db),
+        "apps_delivery": apps_delivery(db, solo_activas=True),
         "horario_hoy": h if h and h.abierto else None,
         "ubicaciones": ubicaciones(db, solo_activas=True),
     }

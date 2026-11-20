@@ -9,9 +9,11 @@ from sqlalchemy.orm import Session
 
 from app.database import get_db
 from app.deps import requiere_rol
-from app.models import Horario, Rol, Ubicacion, Usuario
+from app.models import AppDelivery, Horario, Rol, Ubicacion, Usuario
 from app.schemas.config import (
-    AppsDeliveryIn,
+    AppDeliveryCambios,
+    AppDeliveryNueva,
+    OrdenApps,
     ConfigCambios,
     ConfigOut,
     HorariosIn,
@@ -80,13 +82,64 @@ def cambiar_horarios(
     return armar(db)
 
 
-@router.put("/delivery", response_model=ConfigOut)
-def cambiar_delivery(
-    datos: AppsDeliveryIn, avisos: BackgroundTasks,
+# ---------- apps de delivery: solo admin ----------
+# Una por una, como los productos: alta, edición (con prender/apagar), baja y orden
+
+
+def traer_app(app_id: int, db: Session = Depends(get_db)) -> AppDelivery:
+    app = db.get(AppDelivery, app_id)
+    if app is None:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="No existe esa app")
+    return app
+
+
+@router.post("/delivery", response_model=ConfigOut, status_code=status.HTTP_201_CREATED)
+def crear_app(
+    datos: AppDeliveryNueva, avisos: BackgroundTasks,
     db: Session = Depends(get_db), _: Usuario = Depends(solo_admin),
 ):
-    # La lista entera de apps de delivery, en orden. [] = la tienda dice que no hay delivery
-    srv.cambiar_apps_delivery(db, datos.apps)
+    try:
+        srv.crear_app(db, datos)
+    except srv.ConfigInvalida as e:
+        raise a_400(e)
+    avisos.add_task(avisar_config)
+    return armar(db)
+
+
+@router.put("/delivery/orden", response_model=ConfigOut)
+def ordenar_apps(
+    datos: OrdenApps, avisos: BackgroundTasks,
+    db: Session = Depends(get_db), _: Usuario = Depends(solo_admin),
+):
+    try:
+        srv.ordenar_apps(db, datos.ids)
+    except srv.ConfigInvalida as e:
+        raise a_400(e)
+    avisos.add_task(avisar_config)
+    return armar(db)
+
+
+@router.patch("/delivery/{app_id}", response_model=ConfigOut)
+def editar_app(
+    cambios: AppDeliveryCambios, avisos: BackgroundTasks,
+    app: AppDelivery = Depends(traer_app),
+    db: Session = Depends(get_db), _: Usuario = Depends(solo_admin),
+):
+    try:
+        srv.editar_app(db, app, cambios)
+    except srv.ConfigInvalida as e:
+        raise a_400(e)
+    avisos.add_task(avisar_config)
+    return armar(db)
+
+
+@router.delete("/delivery/{app_id}", response_model=ConfigOut)
+def borrar_app(
+    avisos: BackgroundTasks,
+    app: AppDelivery = Depends(traer_app),
+    db: Session = Depends(get_db), _: Usuario = Depends(solo_admin),
+):
+    srv.borrar_app(db, app)
     avisos.add_task(avisar_config)
     return armar(db)
 

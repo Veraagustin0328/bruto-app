@@ -65,6 +65,8 @@ const CAMPOS = {
   etiqueta: "la etiqueta",
   porcentaje: "el porcentaje",
   link: "el link",
+  url: "el link",
+  logo_url: "el link del logo",
   apps: "las apps de delivery",
   ubicacion_id: "frente a qué cancha estás",
   mensaje_cerrado: "el mensaje de cerrado",
@@ -244,8 +246,11 @@ export const config = {
   ver: () => conToken("/api/config"),
   editar: (cambios) => patch("/api/config", cambios),
   horarios: (dias) => put("/api/config/horarios", { dias }),
-  // La lista entera de apps de delivery ({ nombre, link }), en orden
-  delivery: (apps) => put("/api/config/delivery", { apps }),
+  // Apps de delivery, una por una: { nombre, url, activa, logo_url }
+  crearApp: (datos) => post("/api/config/delivery", datos),
+  editarApp: (id, cambios) => patch(`/api/config/delivery/${id}`, cambios),
+  borrarApp: (id) => borrar(`/api/config/delivery/${id}`),
+  ordenarApps: (ids) => put("/api/config/delivery/orden", { ids }),
   // Ubicaciones (las canchas): agregar, renombrar, prender/apagar y ordenar
   crearUbicacion: (nombre) => post("/api/config/ubicaciones", { nombre }),
   editarUbicacion: (id, cambios) => patch(`/api/config/ubicaciones/${id}`, cambios),

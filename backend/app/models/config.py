@@ -36,13 +36,17 @@ class Horario(Base):
 
 class AppDelivery(Base):
     # Cada app de delivery donde está BRUTO (PedidosYa, Rappi...). El botón
-    # "Delivery" de la tienda muestra una por una. El delivery no pasa por nosotros
+    # "Delivery" de la tienda muestra las prendidas. El delivery no pasa por nosotros
     __tablename__ = "apps_delivery"
 
     id: Mapped[int] = mapped_column(primary_key=True)
     nombre: Mapped[str] = mapped_column(String(40))
-    link: Mapped[str] = mapped_column(String(500))
+    # La tienda de BRUTO en esa app. Vacía hasta que Renzo cargue el link
+    url: Mapped[str] = mapped_column(String(500), default="")
+    # Apagada = no sale en la tienda (ej: PedidosYa anda mal ese día). Sin url no se puede prender
+    activa: Mapped[bool] = mapped_column(Boolean, default=False)
     orden: Mapped[int] = mapped_column(Integer, default=0)
+    logo_url: Mapped[str | None] = mapped_column(String(500))  # opcional, https
 
 
 class Ubicacion(Base):

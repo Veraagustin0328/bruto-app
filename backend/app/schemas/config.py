@@ -42,45 +42,91 @@ class HorariosIn(BaseModel):
 MAX_APPS_DELIVERY = 10
 
 
+def _limpiar_nombre_app(v: str) -> str:
+    v = " ".join(v.split())
+    if not v:
+        raise ValueError("Ponele un nombre a la app")
+    return v
+
+
+def _validar_https(v: str | None, vacio_ok: bool) -> str | None:
+    # "" (o None en el logo) = sin cargar. Si hay algo, tiene que ser https://
+    v = (v or "").strip()
+    if not v:
+        return "" if vacio_ok else None
+    if not v.startswith("https://") or len(v) <= len("https://") or " " in v:
+        raise ValueError("El link tiene que empezar con https://")
+    return v
+
+
 class AppDeliveryOut(BaseModel):
+    # Lo que ve Renzo en Configuración: todas, prendidas y apagadas
     model_config = ConfigDict(from_attributes=True)
 
+    id: int
     nombre: str  # "PedidosYa", "Rappi"...
-    link: str  # la tienda de BRUTO en esa app
+    url: str  # la tienda de BRUTO en esa app ("" = sin cargar)
+    activa: bool
+    orden: int
+    logo_url: str | None
 
 
-class AppDeliveryIn(BaseModel):
+class AppDeliveryTienda(BaseModel):
+    # Lo que ve el cliente: solo las prendidas
+    model_config = ConfigDict(from_attributes=True)
+
+    nombre: str
+    url: str
+    logo_url: str | None
+
+
+class AppDeliveryNueva(BaseModel):
     nombre: str = Field(min_length=1, max_length=40)
-    link: str = Field(max_length=500)
+    url: str = Field(default="", max_length=500)
+    activa: bool = False
+    logo_url: str | None = Field(default=None, max_length=500)
 
     @field_validator("nombre")
     @classmethod
     def limpiar_nombre(cls, v: str):
-        v = " ".join(v.split())
-        if not v:
-            raise ValueError("Ponele un nombre a la app")
-        return v
+        return _limpiar_nombre_app(v)
 
-    @field_validator("link")
+    @field_validator("url")
     @classmethod
-    def validar_link(cls, v: str):
-        v = v.strip()
-        if not v.startswith("https://") or len(v) <= len("https://"):
-            raise ValueError("El link tiene que empezar con https://")
-        return v
+    def validar_url(cls, v: str):
+        return _validar_https(v, vacio_ok=True)
 
-
-class AppsDeliveryIn(BaseModel):
-    # La lista entera, en el orden en que se muestran. Lista vacía = sin delivery
-    apps: list[AppDeliveryIn] = Field(max_length=MAX_APPS_DELIVERY)
-
-    @field_validator("apps")
+    @field_validator("logo_url")
     @classmethod
-    def sin_repetir(cls, v):
-        nombres = [a.nombre.lower() for a in v]
-        if len(nombres) != len(set(nombres)):
-            raise ValueError("Hay dos apps con el mismo nombre")
-        return v
+    def validar_logo(cls, v):
+        return _validar_https(v, vacio_ok=False)
+
+
+class AppDeliveryCambios(BaseModel):
+    # Solo lo que viene se cambia. logo_url en null o "" lo borra
+    nombre: str | None = Field(default=None, min_length=1, max_length=40)
+    url: str | None = Field(default=None, max_length=500)
+    activa: bool | None = None
+    logo_url: str | None = Field(default=None, max_length=500)
+
+    @field_validator("nombre")
+    @classmethod
+    def limpiar_nombre(cls, v):
+        return None if v is None else _limpiar_nombre_app(v)
+
+    @field_validator("url")
+    @classmethod
+    def validar_url(cls, v):
+        return None if v is None else _validar_https(v, vacio_ok=True)
+
+    @field_validator("logo_url")
+    @classmethod
+    def validar_logo(cls, v):
+        return _validar_https(v, vacio_ok=False)
+
+
+class OrdenApps(BaseModel):
+    ids: list[int] = Field(min_length=1)
 
 
 MAX_UBICACIONES = 40
@@ -158,7 +204,7 @@ class EstadoTienda(BaseModel):
     pausado: bool  # Renzo pausó los pedidos
     acepta_pedidos: bool  # abierto y no pausado
     mensaje: str | None  # para mostrar si no acepta pedidos
-    apps_delivery: list[AppDeliveryOut]  # PedidosYa y las que cargue Renzo. Vacía = no hay delivery
+    apps_delivery: list[AppDeliveryTienda]  # las prendidas, en orden. Vacía = no hay delivery
     horario_hoy: HorarioOut | None
     ubicaciones: list[UbicacionTienda]  # solo las activas, en orden
 
