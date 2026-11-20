@@ -2,9 +2,11 @@
 
 App de pedidos para **BRUTO Food & Grill**, la cantina de un complejo de canchas de pádel en Mendoza. El cliente escanea un QR, pide desde el celu y elige:
 
-- **Comer adentro**: escribe dónde está ("frente a la cancha 3") y los chicos de la cantina se lo llevan
+- **Comer acá** (en el código `comer_adentro`): en el checkout elige "Estoy en frente de:" una de las canchas de Configuración y los chicos de la cantina se lo llevan
 - **Take away**: alguien de afuera pide y retira en la cantina
-- **Delivery**: NO lo hacemos nosotros. Es un botón que abre la tienda de BRUTO en PedidosYa (o la app que confirme el cliente). Esos pedidos no entran a nuestro sistema
+- **Delivery**: NO lo hacemos nosotros. Es un botón por cada app de delivery prendida en Configuración (PedidosYa, Rappi...). Si no hay ninguna prendida, el botón no aparece. Esos pedidos no entran a nuestro sistema
+
+Hay un solo QR para todo el complejo (`?donde=` ya no se usa). Take away puede tener un % de descuento (Configuración); el mostrador tiene descuento a mano
 
 Pago con Mercado Pago (Checkout Pro) o efectivo. Es para un solo local.
 
@@ -42,13 +44,14 @@ Scripts útiles (en `backend`, con el venv activado):
 
 ## Backend: lo que ya existe
 
-Modelos en `backend/app/models/`: `Categoria`, `Producto`, `GrupoOpciones` (tipo `unica` o `multiple`, `obligatorio`, `max_selecciones`), `Opcion` (`precio_extra`, `cantidad_max` donde None = ilimitado), `Pedido`, `PedidoItem`, `PedidoItemOpcion`, `Usuario` (roles `admin`, `cantina`, `cocina`).
+Modelos en `backend/app/models/`: `Categoria`, `Producto`, `GrupoOpciones` (tipo `unica` o `multiple`, `obligatorio`, `max_selecciones`), `Opcion` (`precio_extra`, `cantidad_max` donde None = ilimitado), `Pedido` (con `subtotal`, descuento y `total`), `PedidoItem`, `PedidoItemOpcion`, `Usuario` (roles `admin`, `cantina`, `cocina`, `impresora`), `Cliente` (historial por teléfono, base para puntos), y de configuración: `Configuracion`, `Turno`, `Ubicacion`, `AppDelivery`.
 
 Estados de un pedido: `pendiente_pago` (MP sin confirmar, la cocina no lo ve) → `recibido` → `en_preparacion` → `listo` → `entregado`. También `cancelado`. La numeración (#001, #002...) se reinicia todos los días a las 6 AM, porque la cantina cierra pasada la medianoche.
 
 ### Rutas públicas (el celu del cliente, sin login)
 - `GET /api/tienda/menu` → categorías con productos, grupos y opciones. Los productos con `disponible: false` se muestran apagados (ej: Pepperoni "Próximamente")
-- `POST /api/tienda/pedidos` → crea el pedido. Body: `modo`, `ubicacion` (obligatoria si es comer adentro), `nombre`, `apellido`, `telefono`, `metodo_pago`, `notas`, `items[]` con `producto_id`, `cantidad`, `nota` y `opciones[]` (`opcion_id`, `cantidad`). Devuelve el pedido con su `codigo` (largo y random) y su `numero`
+- `GET /api/tienda/estado` → abierto/pausado, mensaje (ej. "Ahora estamos cerrados. Abrimos hoy a las 20:00"), `cierra_a`, `apps_delivery` (prendidas), `ubicaciones` (prendidas), `mercadopago` (false = sin credenciales, solo efectivo) y `descuento_takeaway_pct`
+- `POST /api/tienda/pedidos` → crea el pedido. Body: `modo`, `ubicacion_id` (obligatoria si es comer adentro, de la tabla `ubicaciones`), `nombre`, `apellido`, `telefono` (se guarda normalizado a 10 dígitos), `metodo_pago`, `notas`, `items[]` con `producto_id`, `cantidad`, `nota` y `opciones[]` (`opcion_id`, `cantidad`). Cualquier campo `descuento*` se rechaza. Devuelve el pedido con su `codigo`, `numero`, `subtotal`, descuento y `total`
 - `GET /api/tienda/pedidos/{codigo}` → estado del pedido para la pantalla de seguimiento
 - `POST /api/pagos/{codigo}/preferencia` → devuelve `link_pago` de Mercado Pago
 - `POST /api/pagos/{codigo}/verificar` → le pregunta a MP si se pagó. El celu lo llama al volver de MP
@@ -64,6 +67,8 @@ Estados de un pedido: `pendiente_pago` (MP sin confirmar, la cocina no lo ve) �
 - `POST /api/panel/pedidos/{id}/cobrar` → marca cobrado un pedido en efectivo
 - `POST /api/panel/pedidos/{id}/reimprimir` → vacía `impreso_at` para que la ticketera lo saque de nuevo
 - `WS /ws/panel?token=...` → recibe `pedido_nuevo` y `pedido_actualizado` con el pedido completo
+- `POST /api/panel/mostrador` → venta en la caja, con `descuento` opcional (`{tipo: monto|porcentaje, valor, motivo}`)
+- Configuración (admin): `PUT /api/config/turnos` (la semana entera), `POST/PATCH /api/config/ubicaciones`, `PUT /api/config/ubicaciones/orden`, `POST/PATCH/DELETE /api/config/delivery`, `PUT /api/config/delivery/orden`, `PATCH /api/config` (mensajes, pausa, `descuento_takeaway_pct`)
 
 Todas las rutas del panel van con `Authorization: Bearer <token>`. El token dura 12 hs.
 
@@ -81,6 +86,6 @@ Marca (del manual de marca):
 ## Pendiente con el cliente
 
 - Datos de la ticketera (marca, conexión, ancho de papel)
-- Cantidad de canchas, para los QR (un QR por cancha que ya complete la ubicación con `?donde=Cancha 3`)
-- Horario de la cantina, precio de la opción veggie y link de la tienda en PedidosYa
+- Nombres reales de las canchas (arrancan "Cancha 1" a "Cancha 12", se cambian en Configuración)
+- Horario real (turnos), precio de la opción veggie, links de PedidosYa y Rappi (están cargadas apagadas y sin link) y si quiere descuento para take away
 - Cuenta de Mercado Pago de producción

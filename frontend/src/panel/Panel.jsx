@@ -113,7 +113,9 @@ function TarjetaPedido({ p, nuevo, ahora, onActualizado, avisar }) {
 
       {p.descuento_monto > 0 && (
         <p className="text-rojo text-[12.5px] font-semibold num">
-          Descuento −{precio(p.descuento_monto)} ({textoDescuento(p)})
+          Descuento −{precio(p.descuento_monto)}
+          {/* En % se aclara cuánto; en pesos ya está dicho, solo el motivo */}
+          {p.descuento_tipo === "porcentaje" ? ` (${textoDescuento(p)})` : p.descuento_motivo ? ` (${p.descuento_motivo})` : ""}
           {p.descuento_por && <span className="font-normal"> · lo hizo {p.descuento_por}</span>}
         </p>
       )}

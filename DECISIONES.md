@@ -605,7 +605,7 @@ Todo en la rama `cambios-renzo-2`. No hubo push, ni deploy, ni merge, y no se to
 - Agregué el color `rojo` (#ef4444) al tema para lo malo (errores, descuentos, cancelados), como pide la tarea.
 
 **3 · Apps de delivery con prender/apagar**
-- Lo que faltaba en la tabla: `activa` y `logo_url`. Además **renombré `link` a `url`** (en la base y en la API) para que se llame como en la tarea. La migración (`a4d2e8f1c6b3`) deja **prendidas las que ya estaban** (antes se mostraban todas) y suma PedidosYa y Rappi apagadas y con url vacía, salvo que ya hubiera una con ese nombre (sin importar mayúsculas ni espacios… ojo: "Pedidos Ya" con espacio cuenta como otra; si Renzo ya la había cargado así, va a ver las dos y puede borrar una).
+- Lo que faltaba en la tabla: `activa` y `logo_url`. Además **renombré `link` a `url`** (en la base y en la API) para que se llame como en la tarea. La migración (`a4d2e8f1c6b3`) deja **prendidas las que ya estaban** (antes se mostraban todas) y suma PedidosYa y Rappi apagadas y con url vacía, salvo que ya hubiera una con ese nombre (sin importar mayúsculas). Ojo: "Pedidos Ya" con espacio cuenta como otra; si Renzo ya la había cargado así, va a ver las dos y puede borrar una.
 - **Cambio en el backend que ya andaba:** se fue `PUT /api/config/delivery` (la lista entera). Ahora es una por una, como los productos: `POST /api/config/delivery` (alta, arranca apagada), `PATCH /api/config/delivery/{id}` (nombre, url, logo, `activa`), `DELETE /api/config/delivery/{id}` y `PUT /api/config/delivery/orden`. Solo admin, avisan `config_actualizada`.
 - No se puede prender sin url (400 "Cargale el link (https://) antes de prenderla"), ni dejar sin url una prendida. La url y el logo, si vienen, tienen que ser `https://` sin espacios.
 - La tienda (`/api/tienda/estado`) solo trae las prendidas con url: `{nombre, url, logo_url}`.
@@ -673,3 +673,48 @@ Todo en la rama `cambios-renzo-2`. No hubo push, ni deploy, ni merge, y no se to
 - Saqué el renglón chico "COMER ADENTRO" y el "TAKE AWAY · RETIRA EN LA CANTINA": con el cartel grande ya se entiende.
 - Con descuento, antes del total: `Subtotal`, `Descuento 10% take away  -$2.000` (o `Descuento $2.000 amigo de Renzo`) y, si fue en el mostrador, `(lo hizo Lucas)`. Un motivo larguísimo se corta para no pasarse de las 48 columnas.
 - Tests nuevos en `print-agent/test_comanda.py` (9). Le puse un `pytest.ini` al print-agent porque pytest agarraba un `pyproject.toml` de tu carpeta de usuario (`C:\Users\veraa`) con opciones de otro proyecto.
+
+## Tests
+
+- **Backend: 477 tests, pasan todos** (eran 355). Archivos nuevos `tests/test_t4_*.py`; reescribí `test_horario.py` (turnos) y la parte de API de `test_renzo_delivery.py` (pasó a `test_t4_delivery.py`). Cada migración nueva tiene su test con datos (subir, mirar, bajar) y sigue el `alembic check` de siempre.
+- **Comanda: 9 tests** nuevos en `print-agent/test_comanda.py`.
+- `npm run build` sin errores ni avisos.
+- **En el navegador** (Chrome con Playwright instalado en una carpeta temporal, contra uvicorn y Vite en puertos aparte, 8011 y 5183, con una SQLite aparte): 38 chequeos, todos bien y sin errores en la consola. Inicio con 3 botones y "Take away -10%"; delivery con la app prendida; `?donde=` ignorado; grilla de 12 canchas y que sin cancha no deja seguir; MP oculto sin credenciales; error claro de teléfono; pedido → seguimiento → la cantina cobra → aparece el recibo solo; link de WhatsApp; vista de impresión; take away con banner, descuento en el checkout y total correcto en el backend; mostrador con validaciones del descuento y cobro; caja con los descuentos; Configuración (Rappi sin link no se prende, apagar una cancha, turnos que se pisan); nada se desborda a 390 px; mensaje de cerrado con la próxima apertura.
+
+## Migraciones nuevas en tu base de Docker
+
+Seis, sobre `e3b8d5c2a9f0` (la del mostrador), en este orden: `f1a7c3e5b902` (ubicaciones), `a4d2e8f1c6b3` (apps de delivery con switch), `b7c1d9e4a2f5` (clientes), `c3f8a1d6e9b4` (descuentos en el pedido), `d5a9c2f7b1e8` (turnos) y `e8b4f6a2c7d1` (% take away). **No las corrí en tu Postgres**: solo en SQLite (los tests). En PowerShell:
+
+```powershell
+cd C:\Users\veraa\bruto-app
+git checkout cambios-renzo-2
+docker compose up -d
+cd backend
+.\venv\Scripts\Activate.ps1
+alembic current                              # tendría que decir e3b8d5c2a9f0
+alembic upgrade e3b8d5c2a9f0:head --sql      # opcional: muestra el SQL sin aplicar nada
+alembic upgrade head
+alembic current                              # ahora e8b4f6a2c7d1 (head)
+uvicorn app.main:app --reload --port 8001
+```
+
+El front de esta rama necesita el backend de esta rama (cambiaron `ubicacion_id`, apps, turnos y el estado de la tienda).
+
+## Qué tenés que probar a mano
+
+1. Las migraciones en tu Postgres (arriba). Mirá que `turnos` tenga lo que tenías en `horarios` y que `clientes` tenga a los que ya pagaron.
+2. El checkout en celus de verdad: la grilla de canchas con 12 botones, que se lean y se toquen bien.
+3. Mercado Pago de prueba con un take away con descuento: que MP cobre el total con descuento y vuelva aprobado.
+4. Sacar `MP_ACCESS_TOKEN` del `.env` (en una copia, sin subirla) y ver que el checkout solo ofrezca efectivo.
+5. El recibo: compartir por WhatsApp desde Android e iPhone y "Guardar (PDF)" en los dos.
+6. Turnos: cargar dos turnos un día y ver los mensajes de "Abrimos hoy / mañana a las...".
+7. La comanda impresa en la ticketera de verdad cuando esté (el cartel FRENTE A CANCHA 5 en grande).
+
+## Lo que hay que preguntarle a Renzo
+
+- Los nombres reales de las canchas (o si alguna se apaga).
+- El % de descuento para take away (hoy 0).
+- Los links de PedidosYa y Rappi (están cargadas apagadas y sin link).
+- El horario real con sus turnos.
+- Si el recibo tiene que decir algo más (CUIT, dirección) o así está bien como "comprobante no fiscal".
+- Si le sirve la idea de puntos (1 cada $1.000, canje a los 500) para la próxima.
