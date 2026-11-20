@@ -22,14 +22,14 @@ class Configuracion(Base):
     mensaje_pausado: Mapped[str] = mapped_column(String(300), default=MENSAJE_PAUSADO)
 
 
-class Horario(Base):
-    # Un horario por día de la semana. Si cierra antes de la hora en que abre
-    # (abre 18:00, cierra 00:30) es que pasa la medianoche
-    __tablename__ = "horarios"
+class Turno(Base):
+    # Un día puede tener 0, 1 o más turnos (martes 12:00 a 16:00 y 20:00 a 00:30).
+    # Si cierra <= abre, el turno pasa la medianoche y termina al día siguiente
+    # (nunca después de las 06:00, que es cuando arranca la jornada nueva)
+    __tablename__ = "turnos"
 
     id: Mapped[int] = mapped_column(primary_key=True)
-    dia_semana: Mapped[int] = mapped_column(Integer, unique=True)  # 0 = lunes ... 6 = domingo
-    abierto: Mapped[bool] = mapped_column(Boolean, default=True)  # false = ese día no abre
+    dia_semana: Mapped[int] = mapped_column(Integer)  # 0 = lunes ... 6 = domingo
     abre: Mapped[time] = mapped_column(Time)
     cierra: Mapped[time] = mapped_column(Time)
 

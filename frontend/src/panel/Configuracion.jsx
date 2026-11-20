@@ -51,7 +51,7 @@ function EstadoAhora({ version }) {
     ? ["Cerrada", "text-tenue"]
     : estado.pausado
       ? ["En pausa", "text-alerta"]
-      : [`Abierta${estado.horario_hoy ? ` hasta las ${hora(estado.horario_hoy.cierra)}` : ""}`, "text-ok"];
+      : [`Abierta${estado.cierra_a ? ` hasta las ${hora(estado.cierra_a)}` : ""}`, "text-ok"];
   return (
     <p className="text-sm">
       La tienda ahora: <b className={color}>{texto}</b>
@@ -65,27 +65,76 @@ function aMinutos(hhmm) {
   return h * 60 + m;
 }
 
-function Horarios({ inicial, onGuardado, avisar }) {
+const CORTE = "06:00"; // a esta hora arranca la jornada nueva (como la numeración)
+const MAX_TURNOS = 5; // por día, lo mismo que el backend
+
+// Lo mismo que valida el backend, para avisar antes de guardar
+function problemaDelDia(dia, turnos) {
+  const nombre = DIAS[dia].toLowerCase();
+  const tramos = [];
+  for (const t of turnos) {
+    if (!t.abre || !t.cierra) return `Al ${nombre} le falta completar una hora`;
+    if (t.abre === t.cierra) return `Un turno del ${nombre} abre y cierra a la misma hora`;
+    if (aMinutos(t.abre) < aMinutos(CORTE)) return `Un turno del ${nombre} arranca antes de las 06:00: cargalo como un turno del día anterior que pasa la medianoche`;
+    const cruza = aMinutos(t.cierra) <= aMinutos(t.abre);
+    if (cruza && aMinutos(t.cierra) > aMinutos(CORTE)) return `Un turno del ${nombre} termina después de las 06:00 del día siguiente`;
+    tramos.push([aMinutos(t.abre), aMinutos(t.cierra) + (cruza ? 1440 : 0), t]);
+  }
+  tramos.sort((x, y) => x[0] - y[0]);
+  for (let i = 1; i < tramos.length; i++) {
+    if (tramos[i][0] < tramos[i - 1][1]) {
+      const [x, y] = [tramos[i - 1][2], tramos[i][2]];
+      return `El ${nombre} se pisan los turnos de ${x.abre} a ${x.cierra} y de ${y.abre} a ${y.cierra}`;
+    }
+  }
+  return null;
+}
+
+let siguienteId = 1;
+const conId = (t) => ({ ...t, id: siguienteId++ });
+
+// Horario por turnos: cada día con 0, 1 o más turnos. Se guarda la semana entera
+function Turnos({ inicial, onGuardado, avisar }) {
   const [dias, setDias] = useState(() =>
-    DIAS.map((_, i) => {
-      const h = inicial.find((x) => x.dia_semana === i);
-      return { dia_semana: i, abierto: h ? h.abierto : false, abre: h ? hora(h.abre) : "18:00", cierra: h ? hora(h.cierra) : "00:30" };
-    }),
+    DIAS.map((_, i) =>
+      inicial
+        .filter((t) => t.dia_semana === i)
+        .map((t) => conId({ abre: hora(t.abre), cierra: hora(t.cierra) })),
+    ),
   );
   const [guardando, setGuardando] = useState(false);
   const [error, setError] = useState(null);
-  const cambiar = (i, cambios) => setDias((ds) => ds.map((d, j) => (j === i ? { ...d, ...cambios } : d)));
+  const [copiado, setCopiado] = useState(null);
+
+  const cambiarDia = (i, f) => {
+    setDias((ds) => ds.map((d, j) => (j === i ? f(d) : d)));
+    setError(null);
+  };
+  const agregar = (i) =>
+    cambiarDia(i, (d) => {
+      // El que se suma arranca después del último (o 18:00 si es el primero)
+      const ultimo = d.at(-1);
+      return [...d, conId(ultimo ? { abre: "20:00", cierra: "00:30" } : { abre: "18:00", cierra: "00:30" })];
+    });
+  const copiarATodos = (i) => {
+    setDias((ds) => ds.map(() => ds[i].map((t) => conId({ abre: t.abre, cierra: t.cierra }))));
+    setCopiado(i);
+    setError(null);
+  };
 
   async function guardar() {
-    const malo = dias.find((d) => !d.abre || !d.cierra || d.abre === d.cierra);
-    if (malo) {
-      setError(`El ${DIAS[malo.dia_semana].toLowerCase()} tiene que abrir y cerrar a horas distintas`);
-      return;
+    for (let i = 0; i < 7; i++) {
+      const problema = problemaDelDia(i, dias[i]);
+      if (problema) {
+        setError(problema);
+        return;
+      }
     }
     setGuardando(true);
     setError(null);
     try {
-      onGuardado(await api.horarios(dias));
+      const turnos = dias.flatMap((d, i) => d.map((t) => ({ dia_semana: i, abre: t.abre, cierra: t.cierra })));
+      onGuardado(await api.turnos(turnos));
       avisar("Horario guardado");
     } catch (e) {
       setError(e.message);
@@ -94,46 +143,76 @@ function Horarios({ inicial, onGuardado, avisar }) {
     }
   }
 
+  const hayAlguno = dias.some((d) => d.length > 0);
   return (
     <>
       <ul className="grid gap-2">
-        {dias.map((d, i) => {
-          const cruza = d.abierto && d.abre && d.cierra && aMinutos(d.cierra) < aMinutos(d.abre);
-          return (
-            <li key={i} className={`rounded-xl bg-carbon px-3 py-2.5 grid grid-cols-[1fr_auto] sm:grid-cols-[100px_auto_1fr] gap-x-3 gap-y-2 items-center ${d.abierto ? "" : "text-tenue"}`}>
+        {dias.map((turnos, i) => (
+          <li key={i} className={`rounded-xl bg-carbon px-3 py-2.5 grid gap-2 ${turnos.length ? "" : "text-tenue"}`}>
+            <div className="flex items-center justify-between gap-2">
               <b className="font-semibold text-sm">{DIAS[i]}</b>
-              <Interruptor prendido={d.abierto} onCambiar={(v) => cambiar(i, { abierto: v })} etiqueta={`Abre el ${DIAS[i].toLowerCase()}`} />
-              {d.abierto ? (
-                <span className="col-span-2 sm:col-span-1 flex items-center gap-2">
-                  <input type="time" className={`${claseInput} sm:max-w-[7.5rem] py-1.5 num`} value={d.abre} onChange={(e) => cambiar(i, { abre: e.target.value })} aria-label={`${DIAS[i]}: abre`} />
-                  <span className="text-tenue text-sm">a</span>
-                  <input type="time" className={`${claseInput} sm:max-w-[7.5rem] py-1.5 num`} value={d.cierra} onChange={(e) => cambiar(i, { cierra: e.target.value })} aria-label={`${DIAS[i]}: cierra`} />
-                </span>
-              ) : (
-                <span className="col-span-2 sm:col-span-1 text-sm">No abre</span>
+              {turnos.length > 0 && (
+                <button type="button" onClick={() => copiarATodos(i)} className="text-tenue text-[12.5px] underline underline-offset-2 hover:text-texto">
+                  {copiado === i ? "Copiado ✓" : "Copiar a todos los días"}
+                </button>
               )}
-              {cruza && (
-                <small className="col-span-2 sm:col-span-1 sm:col-start-3 text-tenue text-xs">
-                  Pasa la medianoche: cierra el {DIAS[(i + 1) % 7].toLowerCase()} a las {d.cierra}
-                </small>
-              )}
-            </li>
-          );
-        })}
+            </div>
+            {turnos.length === 0 && <span className="text-sm">Cerrado todo el día</span>}
+            {turnos.map((t) => {
+              const cruza = t.abre && t.cierra && aMinutos(t.cierra) <= aMinutos(t.abre);
+              return (
+                <div key={t.id} className="grid gap-0.5">
+                  <span className="flex items-center gap-2">
+                    <input
+                      type="time"
+                      className={`${claseInput} max-w-[7.5rem] py-1.5 num`}
+                      value={t.abre}
+                      onChange={(e) => cambiarDia(i, (d) => d.map((x) => (x.id === t.id ? { ...x, abre: e.target.value } : x)))}
+                      aria-label={`${DIAS[i]}: abre`}
+                    />
+                    <span className="text-tenue text-sm">a</span>
+                    <input
+                      type="time"
+                      className={`${claseInput} max-w-[7.5rem] py-1.5 num`}
+                      value={t.cierra}
+                      onChange={(e) => cambiarDia(i, (d) => d.map((x) => (x.id === t.id ? { ...x, cierra: e.target.value } : x)))}
+                      aria-label={`${DIAS[i]}: cierra`}
+                    />
+                    <button
+                      type="button"
+                      onClick={() => cambiarDia(i, (d) => d.filter((x) => x.id !== t.id))}
+                      className="w-8 h-8 flex-none rounded-lg bg-rojo/15 text-rojo"
+                      aria-label={`Borrar el turno del ${DIAS[i].toLowerCase()} de ${t.abre} a ${t.cierra}`}
+                      title="Borrar turno"
+                    >
+                      ✕
+                    </button>
+                  </span>
+                  {cruza && (
+                    <small className="text-tenue text-xs">
+                      Pasa la medianoche: cierra el {DIAS[(i + 1) % 7].toLowerCase()} a las {t.cierra}
+                    </small>
+                  )}
+                </div>
+              );
+            })}
+            {turnos.length < MAX_TURNOS && (
+              <button type="button" onClick={() => agregar(i)} className="justify-self-start text-naranja text-[13px] font-semibold">
+                + Agregar turno
+              </button>
+            )}
+          </li>
+        ))}
       </ul>
-      <div className="flex flex-wrap items-center justify-between gap-2">
-        <button
-          type="button"
-          onClick={() => setDias((ds) => ds.map((d) => ({ ...d, abierto: ds[0].abierto, abre: ds[0].abre, cierra: ds[0].cierra })))}
-          className="text-tenue text-[13px] underline underline-offset-2"
-        >
-          Usar el horario del lunes para todos
-        </button>
+      {!hayAlguno && (
+        <p className="p-3 rounded-xl bg-alerta/15 text-alerta text-sm">Sin ningún turno la tienda queda siempre abierta. Para cerrar un rato usá la pausa.</p>
+      )}
+      <div className="flex justify-end">
         <Boton grande disabled={guardando} onClick={guardar}>
           {guardando ? "Guardando..." : "Guardar horario"}
         </Boton>
       </div>
-      {error && <p className="p-3 rounded-xl bg-naranja/15 text-naranja text-sm">{error}</p>}
+      {error && <p className="p-3 rounded-xl bg-rojo/15 text-rojo text-sm">{error}</p>}
     </>
   );
 }
@@ -526,7 +605,14 @@ export default function Configuracion({ sesion }) {
             ) : (
               <>
                 <CampoGuardable etiqueta="Cuando los pedidos están en pausa" id="msj-pausa" multilinea valor={datos.mensaje_pausado} onGuardar={guardar("mensaje_pausado", "Mensaje de pausa guardado")} />
-                <CampoGuardable etiqueta="Cuando la cantina está cerrada" id="msj-cerrado" multilinea valor={datos.mensaje_cerrado} onGuardar={guardar("mensaje_cerrado", "Mensaje de cerrado guardado")} />
+                <CampoGuardable
+                  etiqueta="Cuando está cerrada y no hay ningún turno cargado"
+                  id="msj-cerrado"
+                  multilinea
+                  ayuda="Con turnos cargados, el cliente ve “Ahora estamos cerrados. Abrimos hoy a las 20:00” (o mañana, o el día que toque)."
+                  valor={datos.mensaje_cerrado}
+                  onGuardar={guardar("mensaje_cerrado", "Mensaje de cerrado guardado")}
+                />
               </>
             )}
           </Tarjeta>
@@ -548,8 +634,11 @@ export default function Configuracion({ sesion }) {
         </div>
 
         <div className="grid gap-4">
-          <Tarjeta titulo="Horario" bajada="De 18:00 a 00:30 pasa la medianoche: la madrugada del martes cuenta como turno del lunes.">
-            {!datos ? <Esqueleto alto="h-80" /> : <Horarios key={JSON.stringify(datos.horarios)} inicial={datos.horarios} onGuardado={setDatos} avisar={avisar} />}
+          <Tarjeta
+            titulo="Horario"
+            bajada="Cada día puede tener varios turnos. Si cierra antes de la hora en que abre (20:00 a 00:30) pasa la medianoche: la madrugada del martes cuenta como turno del lunes. Ninguno puede terminar después de las 06:00."
+          >
+            {!datos ? <Esqueleto alto="h-80" /> : <Turnos key={JSON.stringify(datos.turnos)} inicial={datos.turnos} onGuardado={setDatos} avisar={avisar} />}
           </Tarjeta>
 
           <Tarjeta titulo="Canchas" bajada="Lo que elige el cliente en “Estoy en frente de:” cuando come acá. Tocá el nombre para cambiarlo.">

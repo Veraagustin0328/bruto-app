@@ -24,9 +24,7 @@ function EstadoCantina({ estado, fallo }) {
     return (
       <div className="text-[11.5px] text-tenue text-right leading-tight">
         Cantina abierta
-        {estado.horario_hoy && (
-          <b className="block text-texto font-semibold">hasta las {hora(estado.horario_hoy.cierra)}</b>
-        )}
+        {estado.cierra_a && <b className="block text-texto font-semibold">hasta las {hora(estado.cierra_a)}</b>}
       </div>
     );
   }

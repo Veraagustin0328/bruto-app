@@ -1,4 +1,4 @@
-"""Configuración de la cantina: horario, pausa, mensajes, apps de delivery y ubicaciones.
+"""Configuración de la cantina: horario por turnos, pausa, mensajes, apps de delivery y ubicaciones.
 
 Todo solo admin, salvo pausar y despausar los pedidos, que también lo hace la
 cantina (si a la noche Renzo no está y la cocina explota, lo tienen que poder frenar).
@@ -9,17 +9,17 @@ from sqlalchemy.orm import Session
 
 from app.database import get_db
 from app.deps import requiere_rol
-from app.models import AppDelivery, Horario, Rol, Ubicacion, Usuario
+from app.models import AppDelivery, Rol, Ubicacion, Usuario
 from app.schemas.config import (
     AppDeliveryCambios,
     AppDeliveryNueva,
     OrdenApps,
     ConfigCambios,
     ConfigOut,
-    HorariosIn,
     OrdenUbicaciones,
     PausaIn,
     PausaOut,
+    TurnosIn,
     UbicacionCambios,
     UbicacionNueva,
 )
@@ -35,7 +35,7 @@ admin_o_cantina = requiere_rol(Rol.cantina)
 def armar(db: Session) -> ConfigOut:
     config = srv.obtener_config(db)
     salida = ConfigOut.model_validate(config)
-    salida.horarios = srv.horarios(db)
+    salida.turnos = srv.turnos(db)
     salida.apps_delivery = srv.apps_delivery(db)
     salida.ubicaciones = srv.ubicaciones(db)
     return salida
@@ -66,18 +66,14 @@ def editar_config(
     return armar(db)
 
 
-@router.put("/horarios", response_model=ConfigOut)
-def cambiar_horarios(
-    datos: HorariosIn, avisos: BackgroundTasks,
+@router.put("/turnos", response_model=ConfigOut)
+def cambiar_turnos(
+    datos: TurnosIn, avisos: BackgroundTasks,
     db: Session = Depends(get_db), _: Usuario = Depends(solo_admin),
 ):
-    # Reemplaza los 7 días de una
-    actuales = {h.dia_semana: h for h in srv.horarios(db)}
-    for dia in datos.dias:
-        h = actuales.get(dia.dia_semana) or Horario(dia_semana=dia.dia_semana)
-        h.abierto, h.abre, h.cierra = dia.abierto, dia.abre, dia.cierra
-        db.add(h)
-    db.commit()
+    # Todos los turnos de la semana de una (ya validados: que no se pisen y que
+    # ninguno termine después de las 6 del día siguiente)
+    srv.cambiar_turnos(db, datos.turnos)
     avisos.add_task(avisar_config)
     return armar(db)
 

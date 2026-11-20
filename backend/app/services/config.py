@@ -1,13 +1,13 @@
 """Horario de la cantina, pausa y demás cosas que Renzo cambia desde el panel."""
-from datetime import datetime, time, timedelta
+from datetime import datetime, timedelta
 from zoneinfo import ZoneInfo
 
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from app.config import settings
-from app.models.config import AppDelivery, Configuracion, Horario, Ubicacion
-from app.schemas.config import MAX_APPS_DELIVERY, MAX_UBICACIONES
+from app.models.config import AppDelivery, Configuracion, Turno, Ubicacion
+from app.schemas.config import DIAS, MAX_APPS_DELIVERY, MAX_UBICACIONES, hhmm
 
 
 def ahora_local() -> datetime:
@@ -26,8 +26,19 @@ def obtener_config(db: Session) -> Configuracion:
     return config
 
 
-def horarios(db: Session) -> list[Horario]:
-    return list(db.scalars(select(Horario).order_by(Horario.dia_semana)))
+def turnos(db: Session) -> list[Turno]:
+    return list(db.scalars(select(Turno).order_by(Turno.dia_semana, Turno.abre)))
+
+
+def cambiar_turnos(db: Session, nuevos: list) -> list[Turno]:
+    # Se reemplaza la semana entera: lo que Renzo ve al guardar es lo que queda
+    for viejo in turnos(db):
+        db.delete(viejo)
+    db.flush()
+    for t in nuevos:
+        db.add(Turno(dia_semana=t.dia_semana, abre=t.abre, cierra=t.cierra))
+    db.commit()
+    return turnos(db)
 
 
 def apps_delivery(db: Session, solo_activas: bool = False) -> list[AppDelivery]:
@@ -143,54 +154,72 @@ def ordenar_ubicaciones(db: Session, ids: list[int]):
     db.commit()
 
 
-# ---------- horario ----------
+# ---------- horario por turnos ----------
 
 
-def _dentro(h: Horario, dia: int, hora: time) -> bool:
-    """¿La hora cae en el turno que ARRANCÓ el día `dia`?"""
-    if not h.abierto:
-        return False
-    if h.abre < h.cierra:  # turno normal, ej. 12:00 a 16:00
-        return h.abre <= hora < h.cierra
-    # Pasa la medianoche: el turno del día es desde que abre hasta las 24
-    return hora >= h.abre
+def cruza(t: Turno) -> bool:
+    # Pasa la medianoche (20:00 a 00:30)
+    return t.cierra <= t.abre
+
+
+def _local(ahora: datetime | None) -> datetime:
+    return (ahora or ahora_local()).astimezone(ZoneInfo(settings.zona_horaria))
+
+
+def turno_abierto(lista: list[Turno], ahora: datetime) -> tuple[Turno, datetime] | None:
+    """El turno que está abierto ahora y a qué hora cierra, o None."""
+    hoy = ahora.weekday()
+    ayer = (hoy - 1) % 7
+    hora = ahora.time().replace(tzinfo=None)
+    for t in lista:
+        # Un turno de hoy
+        if t.dia_semana == hoy and (t.abre <= hora < t.cierra or (cruza(t) and hora >= t.abre)):
+            dia_cierre = ahora.date() + timedelta(days=1 if cruza(t) else 0)
+            return t, datetime.combine(dia_cierre, t.cierra, tzinfo=ahora.tzinfo)
+        # Lo que queda del de ayer después de la medianoche (martes 00:15 es del lunes hasta las 00:30)
+        if t.dia_semana == ayer and cruza(t) and hora < t.cierra:
+            return t, datetime.combine(ahora.date(), t.cierra, tzinfo=ahora.tzinfo)
+    return None
 
 
 def esta_en_horario(db: Session, ahora: datetime | None = None) -> bool:
-    lista = horarios(db)
+    lista = turnos(db)
     if not lista:
-        # Sin horarios cargados no frenamos la venta (la migración los carga)
+        # Sin ningún turno cargado no frenamos la venta (como antes con los horarios)
         return True
+    return turno_abierto(lista, _local(ahora)) is not None
 
-    ahora = (ahora or ahora_local()).astimezone(ZoneInfo(settings.zona_horaria))
-    por_dia = {h.dia_semana: h for h in lista}
-    hoy = ahora.weekday()
-    hora = ahora.time().replace(tzinfo=None)
 
-    h = por_dia.get(hoy)
-    if h and _dentro(h, hoy, hora):
-        return True
-
-    # Lo que quedó del turno de ayer después de la medianoche (ej. martes 00:15
-    # es parte del turno del lunes que cierra 00:30)
-    ayer = (ahora - timedelta(days=1)).weekday()
-    h = por_dia.get(ayer)
-    return bool(h and h.abierto and h.cierra <= h.abre and hora < h.cierra)
+def proxima_apertura(lista: list[Turno], ahora: datetime) -> dict | None:
+    """Cuándo abre la próxima vez: {"cuando": "hoy" | "mañana" | "el jueves", "hora", "dia_semana"}."""
+    for dias in range(8):
+        fecha = ahora.date() + timedelta(days=dias)
+        del_dia = sorted((t for t in lista if t.dia_semana == fecha.weekday()), key=lambda t: t.abre)
+        for t in del_dia:
+            if datetime.combine(fecha, t.abre, tzinfo=ahora.tzinfo) > ahora:
+                cuando = "hoy" if dias == 0 else "mañana" if dias == 1 else f"el {DIAS[fecha.weekday()]}"
+                return {"cuando": cuando, "hora": t.abre, "dia_semana": t.dia_semana}
+    return None
 
 
 def estado_tienda(db: Session, ahora: datetime | None = None) -> dict:
     config = obtener_config(db)
-    abierto = esta_en_horario(db, ahora)
+    ahora = _local(ahora)
+    lista = turnos(db)
+    abierto_ahora = turno_abierto(lista, ahora) if lista else None
+    abierto = abierto_ahora is not None or not lista
     pausado = config.pedidos_pausados
+    proxima = None if abierto else proxima_apertura(lista, ahora)
 
     mensaje = None
     if not abierto:
-        mensaje = config.mensaje_cerrado
+        if proxima:
+            mensaje = f"Ahora estamos cerrados. Abrimos {proxima['cuando']} a las {hhmm(proxima['hora'])}"
+        else:
+            mensaje = config.mensaje_cerrado
     elif pausado:
+        # La pausa pisa el horario, como siempre
         mensaje = config.mensaje_pausado
-
-    hoy = (ahora or ahora_local()).astimezone(ZoneInfo(settings.zona_horaria)).weekday()
-    h = next((x for x in horarios(db) if x.dia_semana == hoy), None)
 
     return {
         "abierto": abierto,
@@ -198,7 +227,9 @@ def estado_tienda(db: Session, ahora: datetime | None = None) -> dict:
         "acepta_pedidos": abierto and not pausado,
         "mensaje": mensaje,
         "apps_delivery": apps_delivery(db, solo_activas=True),
-        "horario_hoy": h if h and h.abierto else None,
+        "cierra_a": abierto_ahora[1].time() if abierto_ahora else None,
+        "turnos_hoy": [t for t in lista if t.dia_semana == ahora.weekday()],
+        "proxima_apertura": proxima,
         "ubicaciones": ubicaciones(db, solo_activas=True),
     }
 

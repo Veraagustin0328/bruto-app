@@ -75,6 +75,7 @@ const CAMPOS = {
   abre: "la hora de apertura",
   cierra: "la hora de cierre",
   dias: "el horario",
+  turnos: "el horario",
   fecha: "la fecha",
   desde: "la fecha de inicio",
   hasta: "la fecha de fin",
@@ -245,7 +246,8 @@ export const carta = {
 export const config = {
   ver: () => conToken("/api/config"),
   editar: (cambios) => patch("/api/config", cambios),
-  horarios: (dias) => put("/api/config/horarios", { dias }),
+  // La semana entera: [{ dia_semana, abre: "20:00", cierra: "00:30" }, ...]
+  turnos: (turnos) => put("/api/config/turnos", { turnos }),
   // Apps de delivery, una por una: { nombre, url, activa, logo_url }
   crearApp: (datos) => post("/api/config/delivery", datos),
   editarApp: (id, cambios) => patch(`/api/config/delivery/${id}`, cambios),
