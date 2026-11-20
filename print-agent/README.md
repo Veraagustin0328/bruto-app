@@ -25,3 +25,12 @@ python agente.py
 - Cada minuto vuelve a pedir los pendientes, por si se cortó el WebSocket.
 - Después de imprimir avisa al backend (`POST /api/impresion/pedidos/{id}/impreso`), así no sale dos veces.
 - Si el token vence (dura 12 hs) se loguea de nuevo solo. Si se corta internet, reintenta solo.
+
+## Tests de la comanda
+
+Con el pytest del backend (no hace falta otro venv):
+
+```powershell
+cd C:\Users\veraa\bruto-app\print-agent
+..\backend\venv\Scripts\python.exe -m pytest -q
+```

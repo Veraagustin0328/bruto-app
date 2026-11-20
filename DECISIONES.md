@@ -667,3 +667,9 @@ Todo en la rama `cambios-renzo-2`. No hubo push, ni deploy, ni merge, y no se to
 - Cuenta en la caja como descuento (`descuentos`), con "automático" en lugar de quién lo hizo.
 - Front: el botón del inicio dice "Take away **-10%**"; en la carta, si eligió take away, banner naranja "-10% · Por ser take away te descontamos el 10%"; si eligió comer acá, un aviso chico "Take away -10% si lo retirás vos" que al tocarlo cambia a take away. En el checkout: subtotal, descuento en rojo y total (también en el botón de confirmar y en la barra "Ver mi pedido"). Todo eso es solo para mostrar; el total que vale es el que devuelve el backend (y es el que sale en el recibo).
 - Configuración: tarjeta "Descuento take away" con el %.
+
+**10 · Comanda impresa**
+- Lo primero después del encabezado (marca, fecha y medio de pago) es adónde va, en negro y letra grande: `FRENTE A CANCHA 5` para comer acá y `TAKE AWAY` para take away. Debajo, el número de comanda. Si la ubicación es larga se parte en varios renglones grandes (24 letras por renglón). El mostrador sigue como estaba (MOSTRADOR + el nombre grande).
+- Saqué el renglón chico "COMER ADENTRO" y el "TAKE AWAY · RETIRA EN LA CANTINA": con el cartel grande ya se entiende.
+- Con descuento, antes del total: `Subtotal`, `Descuento 10% take away  -$2.000` (o `Descuento $2.000 amigo de Renzo`) y, si fue en el mostrador, `(lo hizo Lucas)`. Un motivo larguísimo se corta para no pasarse de las 48 columnas.
+- Tests nuevos en `print-agent/test_comanda.py` (9). Le puse un `pytest.ini` al print-agent porque pytest agarraba un `pyproject.toml` de tu carpeta de usuario (`C:\Users\veraa`) con opciones de otro proyecto.

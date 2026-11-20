@@ -61,6 +61,26 @@ METODOS = {
 }
 
 
+def grande_invertido(texto: str) -> list[Renglon]:
+    # En negro y bien grande. En letra grande entran la mitad de caracteres por renglón
+    return [Renglon(linea, negrita=True, grande=True, invertido=True, centrado=True) for linea in partir(texto.upper(), ANCHO // 2)]
+
+
+def texto_descuento(pedido: dict) -> str:
+    # "10% take away", "$2.000 amigo de Renzo"
+    if pedido.get("descuento_tipo") == "porcentaje":
+        cuanto = f"{float(pedido['descuento_valor']):g}%"
+    else:
+        cuanto = precio(pedido.get("descuento_valor") or pedido["descuento_monto"])
+    motivo = "take away" if pedido.get("descuento_origen") == "takeaway" else (pedido.get("descuento_motivo") or "")
+    return f"{cuanto} {motivo}".strip()
+
+
+def renglon_precio(izq: str, monto: str, negrita: bool = False) -> Renglon:
+    izq = izq[: ANCHO - len(monto) - 1]
+    return Renglon(izq + monto.rjust(ANCHO - len(izq)), negrita=negrita)
+
+
 def armar_comanda(pedido: dict) -> list[Renglon]:
     r: list[Renglon] = []
     pagado = pedido["estado_pago"] == "aprobado"
@@ -70,22 +90,19 @@ def armar_comanda(pedido: dict) -> list[Renglon]:
     cuando = fecha_local(pedido["created_at"]).strftime("%d/%m %H:%M")
     r.append(Renglon(f"{cuando} · {metodo}", centrado=True))
     r.append(separador())
-    r.append(Renglon(f"COMANDA #{pedido['numero']:03d}", negrita=True, grande=True, centrado=True))
 
-    # La ubicación en negro y bien grande, para el que sale con la bandeja.
-    # En letra grande entran la mitad de caracteres por renglón
+    # Arriba de todo, en negro y bien grande, adónde va: lo primero que mira
+    # el que sale con la bandeja
     if pedido["modo"] == "comer_adentro":
-        r.append(Renglon("COMER ADENTRO", negrita=True, invertido=True, centrado=True))
-        for linea in partir((pedido.get("ubicacion") or "").upper(), ANCHO // 2):
-            r.append(Renglon(linea, negrita=True, grande=True, invertido=True, centrado=True))
+        r.extend(grande_invertido(f"FRENTE A {pedido.get('ubicacion') or ''}"))
     elif pedido["modo"] == "mostrador":
         # Venta en la caja: el nombre (si lo dio) bien grande, para cantarlo
         r.append(Renglon("MOSTRADOR", negrita=True, invertido=True, centrado=True))
         if pedido.get("nombre"):
-            for linea in partir(pedido["nombre"].upper(), ANCHO // 2):
-                r.append(Renglon(linea, negrita=True, grande=True, invertido=True, centrado=True))
+            r.extend(grande_invertido(pedido["nombre"]))
     else:
-        r.append(Renglon("TAKE AWAY · RETIRA EN LA CANTINA", negrita=True, invertido=True, centrado=True))
+        r.extend(grande_invertido("TAKE AWAY"))
+    r.append(Renglon(f"COMANDA #{pedido['numero']:03d}", negrita=True, grande=True, centrado=True))
 
     nombre = f"{pedido.get('nombre') or ''} {pedido.get('apellido') or ''}".strip()
     if nombre and pedido["modo"] != "mostrador":
@@ -115,9 +132,13 @@ def armar_comanda(pedido: dict) -> list[Renglon]:
         r.extend(Renglon(l, negrita=True) for l in partir(f"NOTA: {pedido['notas'].upper()}"))
 
     r.append(separador())
-    izq = "PAGADO" if pagado else "COBRAR"
-    der = precio(pedido["total"])
-    r.append(Renglon(izq + der.rjust(ANCHO - len(izq)), negrita=True))
+    # Si tuvo descuento, que se vea de dónde sale el total
+    if float(pedido.get("descuento_monto") or 0) > 0:
+        r.append(renglon_precio("Subtotal", precio(pedido.get("subtotal") or 0)))
+        r.append(renglon_precio(f"Descuento {texto_descuento(pedido)}", f"-{precio(pedido['descuento_monto'])}", negrita=True))
+        if pedido.get("descuento_por"):
+            r.append(Renglon(f"  (lo hizo {pedido['descuento_por']})"))
+    r.append(renglon_precio("PAGADO" if pagado else "COBRAR", precio(pedido["total"]), negrita=True))
     return r
 
 
