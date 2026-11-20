@@ -13,6 +13,17 @@ export function textoEleccion(eleccion) {
   return eleccion ? MODOS[eleccion.modo]?.nombre || "" : "";
 }
 
+// El % de take away de Configuración (0 = sin descuento)
+export const pctTakeAway = (estado) => Number(estado?.descuento_takeaway_pct || 0);
+
+// Lo que se ve antes de mandar: el descuento de take away sobre el subtotal,
+// redondeado a pesos como el backend. Solo para mostrar: el que vale es el del backend
+export function previaTakeAway(subtotal, modo, estado) {
+  const pct = modo === "take_away" ? pctTakeAway(estado) : 0;
+  const descuento = pct ? Math.round((subtotal * pct) / 100) : 0;
+  return { pct, descuento, total: subtotal - descuento };
+}
+
 // Hay delivery si hay al menos una app prendida
 export const hayDelivery = (estado) => (estado?.apps_delivery || []).length > 0;
 
@@ -108,7 +119,7 @@ export function ElegirModo({ cabecera, estado, onElegir }) {
         <div className="grid gap-3" role="list">
           {modos.map((m) => (
             <div role="listitem" key={m}>
-              <BotonModo modo={m} onElegir={onElegir} />
+              <BotonModo modo={m} onElegir={onElegir} extra={m === "take_away" && pctTakeAway(estado) ? `-${pctTakeAway(estado)}%` : null} />
             </div>
           ))}
         </div>

@@ -21,6 +21,10 @@ class Configuracion(Base):
     mensaje_cerrado: Mapped[str] = mapped_column(String(300), default=MENSAJE_CERRADO)
     mensaje_pausado: Mapped[str] = mapped_column(String(300), default=MENSAJE_PAUSADO)
 
+    # % de descuento para los take away de la app (0 a 50). 0 = sin descuento.
+    # Cada pedido guarda el % que usó, así cambiarlo no toca los viejos
+    descuento_takeaway_pct: Mapped[int] = mapped_column(Integer, default=0)
+
 
 class Turno(Base):
     # Un día puede tener 0, 1 o más turnos (martes 12:00 a 16:00 y 20:00 a 00:30).

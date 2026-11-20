@@ -231,6 +231,7 @@ def estado_tienda(db: Session, ahora: datetime | None = None) -> dict:
         "turnos_hoy": [t for t in lista if t.dia_semana == ahora.weekday()],
         "proxima_apertura": proxima,
         "ubicaciones": ubicaciones(db, solo_activas=True),
+        "descuento_takeaway_pct": config.descuento_takeaway_pct,
     }
 
 

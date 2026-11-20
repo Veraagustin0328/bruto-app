@@ -8,7 +8,7 @@ import { recordarPedido } from "../lib/misPedidos";
 import { precio, textoOpciones } from "../lib/formato";
 import { ERROR_TELEFONO, normalizarTelefono } from "../lib/telefono";
 import { useCarrito } from "./carrito";
-import { MODOS } from "./ElegirModo";
+import { MODOS, previaTakeAway } from "./ElegirModo";
 
 // Pantallas 3 y 4 de la maqueta: "Tu pedido" y "Tus datos" (y pago).
 // Comer acá o take away ya lo eligió en el inicio: acá se muestra y se puede cambiar.
@@ -34,11 +34,26 @@ function Pregunta({ children }) {
   return <h4 className="font-display text-[24px] tracking-wide mt-2">{children}</h4>;
 }
 
-function Total({ total }) {
+// Subtotal, descuento de take away en rojo (si hay) y total
+function Total({ previa }) {
   return (
-    <div className="flex justify-between items-baseline pt-1 num">
-      <span className="text-tenue">Total</span>
-      <b className="text-[22px] font-bold">{precio(total)}</b>
+    <div className="grid gap-0.5 pt-1 num">
+      {previa.descuento > 0 && (
+        <>
+          <div className="flex justify-between text-sm">
+            <span className="text-tenue">Subtotal</span>
+            <span>{precio(previa.total + previa.descuento)}</span>
+          </div>
+          <div className="flex justify-between text-sm text-rojo font-semibold">
+            <span>Descuento take away {previa.pct}%</span>
+            <span>−{precio(previa.descuento)}</span>
+          </div>
+        </>
+      )}
+      <div className="flex justify-between items-baseline">
+        <span className="text-tenue">Total</span>
+        <b className="text-[22px] font-bold">{precio(previa.total)}</b>
+      </div>
     </div>
   );
 }
@@ -216,6 +231,7 @@ export default function Checkout({ paso, irA, eleccion, onCambiarModo, estadoTie
   const [ubicacionId, setUbicacionId] = useState(borrador.ubicacion_id ?? null);
   const ubicacion = adentro ? ubicaciones.find((u) => u.id === ubicacionId) || null : null;
   const faltaUbicacion = adentro && !ubicacion;
+  const previa = previaTakeAway(total, modo, estadoTienda);
   const [avisoUbicacion, setAvisoUbicacion] = useState(false);
   const [nombre, setNombre] = useState(borrador.nombre ?? guardados.nombre ?? "");
   const [apellido, setApellido] = useState(borrador.apellido ?? guardados.apellido ?? "");
@@ -396,7 +412,7 @@ export default function Checkout({ paso, irA, eleccion, onCambiarModo, estadoTie
             </p>
           )}
 
-          <Total total={total} />
+          <Total previa={previa} />
 
           {cerrada && (
             <p role="alert" className="p-3 rounded-xl bg-alerta/15 text-alerta text-sm">
@@ -469,7 +485,7 @@ export default function Checkout({ paso, irA, eleccion, onCambiarModo, estadoTie
           />
         </div>
 
-        <Total total={total} />
+        <Total previa={previa} />
 
         {cerrada && (
           <p role="alert" className="p-3 rounded-xl bg-alerta/15 text-alerta text-sm">
@@ -497,7 +513,7 @@ export default function Checkout({ paso, irA, eleccion, onCambiarModo, estadoTie
             : "MANDANDO TU PEDIDO..."
           : metodo === "mercadopago"
             ? "PAGAR CON MERCADO PAGO"
-            : `CONFIRMAR PEDIDO · ${precio(total)}`}
+            : `CONFIRMAR PEDIDO · ${precio(previa.total)}`}
       </BotonFijo>
     </div>
   );

@@ -226,6 +226,7 @@ class ConfigOut(BaseModel):
     pedidos_pausados: bool
     mensaje_cerrado: str
     mensaje_pausado: str
+    descuento_takeaway_pct: int
     apps_delivery: list[AppDeliveryOut] = []
     turnos: list[TurnoOut] = []
     ubicaciones: list[UbicacionOut] = []  # todas, prendidas y apagadas
@@ -235,6 +236,7 @@ class ConfigCambios(BaseModel):
     pedidos_pausados: bool | None = None
     mensaje_cerrado: str | None = Field(default=None, min_length=3, max_length=300)
     mensaje_pausado: str | None = Field(default=None, min_length=3, max_length=300)
+    descuento_takeaway_pct: int | None = Field(default=None, ge=0, le=50)
 
 
 class ProximaApertura(BaseModel):
@@ -255,6 +257,7 @@ class EstadoTienda(BaseModel):
     proxima_apertura: ProximaApertura | None  # si está cerrado, cuándo abre
     ubicaciones: list[UbicacionTienda]  # solo las activas, en orden
     mercadopago: bool = False  # false = el servidor no tiene credenciales de MP: solo efectivo
+    descuento_takeaway_pct: int  # % que se descuenta en los take away (0 = nada)
 
 
 class PausaIn(BaseModel):

@@ -7,7 +7,7 @@ import { hora, numeroPedido, precio } from "../lib/formato";
 import { misPedidos, olvidarPedido } from "../lib/misPedidos";
 import { Carta, EsqueletoCarta } from "./Carta";
 import Checkout from "./Checkout";
-import { Delivery, ElegirModo, textoEleccion } from "./ElegirModo";
+import { Delivery, ElegirModo, pctTakeAway, textoEleccion } from "./ElegirModo";
 import HojaProducto from "./HojaProducto";
 import IntroBruto from "./IntroBruto";
 import { useCarrito } from "./carrito";
@@ -123,9 +123,29 @@ function BarraEleccion({ eleccion, onCambiar }) {
   );
 }
 
+// El banner del descuento de take away arriba de la carta
+function BannerTakeAway({ eleccion, estado, onTakeAway }) {
+  const pct = pctTakeAway(estado);
+  if (!pct || !eleccion) return null;
+  if (eleccion.modo === "take_away") {
+    return (
+      <div className="mx-4 mt-2 rounded-xl bg-naranja text-white px-3.5 py-2.5 flex items-center gap-3">
+        <b className="font-display font-normal text-[30px] leading-none num">-{pct}%</b>
+        <span className="text-[13px] leading-snug font-semibold">Por ser take away te descontamos el {pct}% de todo el pedido.</span>
+      </div>
+    );
+  }
+  return (
+    <button type="button" onClick={onTakeAway} className="mx-4 mt-2 w-[calc(100%-2rem)] text-left rounded-xl border border-naranja/50 bg-naranja/10 px-3.5 py-2 text-[13px]">
+      <b className="text-naranja">Take away -{pct}%</b> <span className="text-tenue">si lo retirás vos por la cantina.</span>
+    </button>
+  );
+}
+
 // La barra naranja de abajo: "Ver mi pedido · 2 · $29.000"
-function BarraCarrito({ onVer }) {
-  const { cantidad, total } = useCarrito();
+function BarraCarrito({ onVer, pct = 0 }) {
+  const { cantidad, total: subtotal } = useCarrito();
+  const total = subtotal - Math.round((subtotal * pct) / 100);
   if (!cantidad) return null;
   return (
     <div className="fixed inset-x-0 bottom-0 z-30 pointer-events-none">
@@ -276,6 +296,7 @@ export default function Tienda() {
   const avisos = (
     <>
       {eleccion && <BarraEleccion eleccion={eleccion} onCambiar={() => apilar("modo")} />}
+      <BannerTakeAway eleccion={eleccion} estado={estado} onTakeAway={() => elegir({ modo: "take_away" })} />
       {estado && !estado.acepta_pedidos && estado.mensaje && (
         <p className="mx-4 mt-2 p-3 rounded-xl bg-alerta/15 text-alerta text-sm">{estado.mensaje}</p>
       )}
@@ -340,7 +361,7 @@ export default function Tienda() {
         <Carta categorias={menu} arriba={cabecera} avisos={avisos} onElegir={abrirHoja} />
       )}
 
-      <BarraCarrito onVer={() => irA("pedido")} />
+      <BarraCarrito onVer={() => irA("pedido")} pct={eleccion?.modo === "take_away" ? pctTakeAway(estado) : 0} />
 
       {intro}
 

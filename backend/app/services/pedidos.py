@@ -26,6 +26,7 @@ from app.models import (
     Usuario,
 )
 from app.schemas.pedido import ItemNuevo, PedidoMostrador, PedidoNuevo
+from app.services.config import obtener_config
 
 
 class PedidoInvalido(Exception):
@@ -219,6 +220,8 @@ def crear_pedido(db: Session, datos: PedidoNuevo, clave: str | None = None) -> P
     única: ahí devuelvo el primero en vez de explotar (ver crear_o_repetir)."""
     items, total = armar_items(db, datos.items)
     ubicacion = nombre_ubicacion(db, datos.ubicacion_id)
+    # El % de take away de ahora (sobre el subtotal con extras), efectivo o MP
+    pct = obtener_config(db).descuento_takeaway_pct if datos.modo == ModoPedido.take_away else 0
 
     # Efectivo: entra directo a la cantina y se cobra al entregar.
     # Mercado Pago: queda esperando hasta que MP confirme el pago (webhook)
@@ -242,6 +245,8 @@ def crear_pedido(db: Session, datos: PedidoNuevo, clave: str | None = None) -> P
         items=items,
         clave_idempotencia=clave,
     )
+    if pct:
+        aplicar_descuento(pedido, TipoDescuento.porcentaje, pct, OrigenDescuento.takeaway)
 
     db.add(pedido)
     db.commit()

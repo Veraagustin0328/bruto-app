@@ -217,6 +217,60 @@ function Turnos({ inicial, onGuardado, avisar }) {
   );
 }
 
+// El % de descuento para los take away de la app (0 a 50)
+function DescuentoTakeAway({ valor, onGuardar }) {
+  const [texto, setTexto] = useState(String(valor ?? 0));
+  const [guardando, setGuardando] = useState(false);
+  const [error, setError] = useState(null);
+  useEffect(() => setTexto(String(valor ?? 0)), [valor]);
+  const n = Number(texto);
+  const valido = texto.trim() !== "" && Number.isInteger(n) && n >= 0 && n <= 50;
+  const cambiado = valido && n !== valor;
+
+  async function guardar(e) {
+    e.preventDefault();
+    if (!valido) {
+      setError("Poné un número entero de 0 a 50");
+      return;
+    }
+    setGuardando(true);
+    setError(null);
+    try {
+      await onGuardar(n);
+    } catch (ex) {
+      setError(ex.message);
+    } finally {
+      setGuardando(false);
+    }
+  }
+
+  return (
+    <form onSubmit={guardar} className="grid gap-2">
+      <Campo etiqueta="Descuento para take away (%)" id="desc-takeaway" error={error} ayuda="Se aplica solo a los take away de la app, con efectivo o Mercado Pago. 0 = sin descuento. En el mostrador no se aplica.">
+        <div className="flex gap-2">
+          <input
+            id="desc-takeaway"
+            inputMode="numeric"
+            className={`${claseInput} max-w-[6rem] py-2 num`}
+            value={texto}
+            aria-invalid={!!error}
+            onChange={(e) => {
+              setTexto(e.target.value);
+              setError(null);
+            }}
+          />
+          {cambiado && (
+            <Boton type="submit" disabled={guardando}>
+              {guardando ? "Guardando..." : "Guardar"}
+            </Boton>
+          )}
+        </div>
+      </Campo>
+      {valor > 0 && <p className="text-[13px]">Ahora el cliente ve <b className="text-naranja">Take away -{valor}%</b>.</p>}
+    </form>
+  );
+}
+
 function CampoGuardable({ etiqueta, id, valor, ayuda, multilinea = false, placeholder, onGuardar }) {
   const [texto, setTexto] = useState(valor || "");
   const [guardando, setGuardando] = useState(false);
@@ -597,6 +651,21 @@ export default function Configuracion({ sesion }) {
           <Tarjeta titulo="Pedidos" bajada="La pausa también la pueden tocar los chicos de la cantina desde Pedidos.">
             <Pausa grande version={version} avisar={avisar} />
             <EstadoAhora version={version} />
+          </Tarjeta>
+
+          <Tarjeta titulo="Descuento take away" bajada="Cada pedido guarda el % que usó: si lo cambiás, los pedidos viejos quedan como estaban.">
+            {!datos ? (
+              <Esqueleto alto="h-16" />
+            ) : (
+              <DescuentoTakeAway
+                valor={datos.descuento_takeaway_pct}
+                onGuardar={async (pct) => {
+                  setDatos(await api.editar({ descuento_takeaway_pct: pct }));
+                  setVersion((v) => v + 1);
+                  avisar(pct ? `Take away con ${pct}% de descuento` : "Take away sin descuento");
+                }}
+              />
+            )}
           </Tarjeta>
 
           <Tarjeta titulo="Mensajes para el cliente">
