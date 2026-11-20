@@ -113,6 +113,16 @@ function TarjetaPedido({ p, nuevo, ahora, onActualizado, avisar }) {
 
       <div className="flex justify-between items-center gap-2 flex-wrap">
         <Cobro p={p} />
+        {/* Comer acá: si no lo encuentran en la cancha, lo llaman */}
+        {p.modo === "comer_adentro" && p.telefono && (
+          <a
+            href={`tel:${p.telefono}`}
+            className="inline-flex items-center gap-1.5 text-[13px] font-semibold px-3 py-2 rounded-lg bg-gris text-texto hover:bg-linea"
+            aria-label={`Llamar a ${p.nombre} al ${telefono(p.telefono)}`}
+          >
+            <span aria-hidden="true">📞</span> Llamar
+          </a>
+        )}
       </div>
 
       {error && (

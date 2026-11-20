@@ -1,5 +1,4 @@
-﻿import re
-from datetime import datetime
+﻿from datetime import datetime
 
 from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
 
@@ -13,6 +12,7 @@ from app.models import (
     ModoPedido,
 )
 from app.schemas.tipos import Precio
+from app.telefono import normalizar as normalizar_telefono
 
 # ---------- lo que manda el celu ----------
 
@@ -61,11 +61,9 @@ class PedidoNuevo(BaseModel):
     @field_validator("telefono")
     @classmethod
     def validar_telefono(cls, v: str):
-        # Aceptamos "261 555-0142", "+54 9 261 5550142", etc. Guardamos solo números
-        solo_numeros = re.sub(r"\D", "", v)
-        if not 8 <= len(solo_numeros) <= 15:
-            raise ValueError("el teléfono no parece válido")
-        return solo_numeros
+        # Aceptamos "261 555-0142", "+54 9 261 5550142", "0261 15 555 0142"...
+        # y guardamos código de área + número, 10 dígitos (ver app/telefono.py)
+        return normalizar_telefono(v)
 
     @field_validator("modo")
     @classmethod

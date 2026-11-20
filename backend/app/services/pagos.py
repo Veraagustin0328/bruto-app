@@ -20,6 +20,7 @@ from sqlalchemy.orm import Session
 
 from app.config import settings
 from app.models import EstadoPago, EstadoPedido, MetodoPago, Pedido
+from app.services import clientes
 from app.services.pedidos import PedidoInvalido, buscar_por_codigo
 
 log = logging.getLogger("bruto.pagos")
@@ -197,6 +198,7 @@ def aplicar_pago(db: Session, pago: dict) -> Pedido | None:
         elif pedido.estado == EstadoPedido.cancelado:
             # Pagó tarde un pedido que ya se había cancelado: queda cancelado y pagado
             log.error("Pedido #%s: pagaron un pedido cancelado, hay que devolver la plata", pedido.numero)
+        clientes.actualizar(db, pedido.telefono)  # quedó pagado: suma a su historial
         db.commit()
         return pedido
 

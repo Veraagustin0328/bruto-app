@@ -176,7 +176,7 @@ def test_telefono_se_guarda_solo_numeros(client, db, carta):
 
     p = hacer_pedido(client, db, telefono="+54 9 261 555-0142")
     guardado = db.query(Pedido).filter_by(codigo=p["codigo"]).one()
-    assert guardado.telefono == "5492615550142"
+    assert guardado.telefono == "2615550142"  # tarea 4: código de área + número
 
 
 def test_pedido_sin_items(client, db, carta):

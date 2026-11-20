@@ -6,6 +6,7 @@ import { CLAVES, local, sesion } from "../lib/almacen";
 import { llaveDelIntento, olvidarIntento } from "../lib/llave";
 import { recordarPedido } from "../lib/misPedidos";
 import { precio, textoOpciones } from "../lib/formato";
+import { ERROR_TELEFONO, normalizarTelefono } from "../lib/telefono";
 import { useCarrito } from "./carrito";
 import { MODOS } from "./ElegirModo";
 
@@ -278,8 +279,7 @@ export default function Checkout({ paso, irA, eleccion, onCambiarModo, estadoTie
     const e = {};
     if (nombre.trim().length < 2) e.nombre = "Poné tu nombre";
     if (apellido.trim().length < 2) e.apellido = "Poné tu apellido";
-    const digitos = telefono.replace(/\D/g, "");
-    if (digitos.length < 8 || digitos.length > 15) e.telefono = "Revisá el teléfono, con característica (ej: 261 555 0142)";
+    if (!normalizarTelefono(telefono)) e.telefono = ERROR_TELEFONO;
     setErrores(e);
     if (Object.keys(e).length) return;
 
@@ -432,7 +432,7 @@ export default function Checkout({ paso, irA, eleccion, onCambiarModo, estadoTie
             <input id="apellido" className={claseInput} autoComplete="family-name" maxLength={60} value={apellido} aria-invalid={!!errores.apellido} onChange={(e) => setApellido(e.target.value)} />
           </Campo>
         </div>
-        <Campo etiqueta="Teléfono" id="telefono" error={errores.telefono} ayuda="Lo usamos solo si no te encontramos.">
+        <Campo etiqueta="Teléfono" id="telefono" error={errores.telefono} ayuda="Lo usamos para encontrarte si no te ubicamos y para mandarte tu recibo.">
           <input
             id="telefono"
             type="tel"

@@ -5,6 +5,7 @@ from sqlalchemy import select
 from sqlalchemy.orm import Session, selectinload
 
 from app.models import EstadoPago, EstadoPedido, MetodoPago, Pedido, PedidoItem, Rol, Usuario
+from app.services import clientes
 from app.services.pedidos import PedidoInvalido, inicio_jornada
 
 E = EstadoPedido
@@ -117,6 +118,8 @@ def cambiar_estado(db: Session, pedido: Pedido, nuevo: EstadoPedido, usuario: Us
         raise SinPermiso("Solo el admin puede cancelar un pedido ya pagado por Mercado Pago")
 
     pedido.estado = nuevo
+    if nuevo == E.cancelado:
+        clientes.actualizar(db, pedido.telefono)  # si ya estaba pagado, deja de contar
     db.commit()
     return buscar(db, pedido.id)
 
@@ -136,6 +139,7 @@ def cobrar_efectivo(db: Session, pedido: Pedido) -> Pedido:
         raise PedidoInvalido("Este pedido ya estaba cobrado")
 
     pedido.estado_pago = EstadoPago.aprobado
+    clientes.actualizar(db, pedido.telefono)
     db.commit()
     return buscar(db, pedido.id)
 
@@ -149,6 +153,7 @@ def cobrar_y_entregar(db: Session, pedido: Pedido, usuario: Usuario) -> Pedido:
 
     pedido.estado_pago = EstadoPago.aprobado
     pedido.estado = E.entregado
+    clientes.actualizar(db, pedido.telefono)
     db.commit()
     return buscar(db, pedido.id)
 

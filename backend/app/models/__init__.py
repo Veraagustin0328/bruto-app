@@ -1,4 +1,5 @@
 ﻿# Importo todo acá así Alembic ve todas las tablas de una
+from app.models.cliente import Cliente
 from app.models.config import AppDelivery, Configuracion, Horario, Ubicacion
 from app.models.catalogo import Categoria, GrupoOpciones, Opcion, Producto, TipoGrupo
 from app.models.pedido import (
@@ -20,6 +21,6 @@ __all__ = [
     "Pedido", "PedidoItem", "PedidoItemOpcion",
     "ModoPedido", "MetodoPago", "EstadoPago", "EstadoPedido",
     "MODOS_TIENDA", "METODOS_TIENDA", "METODOS_MOSTRADOR",
-    "Usuario", "Rol",
+    "Usuario", "Rol", "Cliente",
     "Configuracion", "Horario", "AppDelivery", "Ubicacion",
 ]
