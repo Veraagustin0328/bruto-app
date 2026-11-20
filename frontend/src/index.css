@@ -78,3 +78,44 @@ h3,
     transition-duration: 0.01ms !important;
   }
 }
+
+/* Imprimir o guardar como PDF el recibo del cliente: solo el recibo, en
+   blanco y negro, sin el resto de la pantalla */
+@media print {
+  @page {
+    margin: 12mm;
+  }
+  html,
+  body {
+    background: #fff !important;
+    color: #000 !important;
+  }
+  body * {
+    visibility: hidden;
+  }
+  .recibo,
+  .recibo * {
+    visibility: visible;
+    color: #000 !important;
+    border-color: #999 !important;
+  }
+  .recibo {
+    position: absolute;
+    inset: 0 0 auto 0;
+    background: #fff !important;
+    border: none !important;
+    max-width: 120mm;
+    margin: 0 auto;
+    font-size: 12pt;
+  }
+  .recibo .solo-imprimir {
+    display: inline-block !important;
+  }
+  /* La palabra BRUTO es blanca: en papel va negra */
+  .recibo .solo-imprimir img:last-child {
+    filter: invert(1);
+  }
+  .no-imprimir {
+    display: none !important;
+  }
+}

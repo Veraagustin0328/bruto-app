@@ -631,3 +631,10 @@ Todo en la rama `cambios-renzo-2`. No hubo push, ni deploy, ni merge, y no se to
 - **Idea a futuro para los puntos (no está hecho):** 1 punto cada $1.000 gastados (sobre el total pagado, ya con descuento) y canje a los 500 puntos. Con `clientes.total_gastado` alcanza para calcularlo; para canjes habría que sumar una tabla de movimientos (puntos ganados y usados) así no se pierde el historial.
 - Panel: en las tarjetas de comer adentro hay un botón **Llamar** (`tel:`) al lado del cobro. El teléfono con link sigue estando también en la línea del nombre.
 - El texto debajo del teléfono en el checkout ahora dice "Lo usamos para encontrarte si no te ubicamos y para mandarte tu recibo."
+
+**6 · Recibo del cliente**
+- En `/pedido/:codigo`, cuando el pedido está **pagado y no cancelado**, sale el recibo (componente `Recibo.jsx`) en lugar del desplegable "Ver lo que pediste": número, fecha y hora (de Mendoza), quién pidió, comer acá con la cancha o take away, items con opciones y notas, subtotal, descuento en rojo (si hay, a partir de los pasos 7 y 9), total y con qué se pagó. Un efectivo sin cobrar todavía no muestra recibo; aparece solo cuando la cantina lo cobra (el celu se entera por el WebSocket).
+- Dice "Comprobante no fiscal" abajo, para que nadie lo tome como factura.
+- **Compartir por WhatsApp:** `https://wa.me/?text=` con: número, fecha y hora, dónde, hasta 3 items ("y 2 más" si hay más), total con medio de pago y el link al recibo (`/pedido/<codigo>`). Sin número de destino: el cliente elige a quién mandarlo. Ojo: quien tenga el link ve el pedido (nombre, items y total; el teléfono no sale en esa pantalla).
+- **Guardar (PDF):** abre el imprimir del navegador. Con `@media print` se imprime solo el recibo, en blanco y negro, con el logo (la palabra BRUTO invertida para que salga negra). Desde ahí se elige "Guardar como PDF".
+- **El envío automático por WhatsApp queda para más adelante**, con la API de WhatsApp Business (hace falta una cuenta de Meta verificada, un número dedicado y plantillas aprobadas; tiene costo por conversación).

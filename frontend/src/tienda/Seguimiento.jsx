@@ -6,6 +6,7 @@ import { misPedidos, recordarPedido } from "../lib/misPedidos";
 import { horaDe, numeroPedido, precio, textoOpciones } from "../lib/formato";
 import { NOMBRE_METODO } from "../lib/pedido";
 import useSocket from "../lib/useSocket";
+import Recibo from "./Recibo";
 
 // Pantalla 5 de la maqueta: el cliente sigue su pedido en vivo
 
@@ -406,7 +407,8 @@ export default function Seguimiento() {
         </div>
 
         <Pago pedido={pedido} />
-        <Items pedido={pedido} />
+        {/* Pagado: el recibo con todo el detalle. Si no, la lista de lo que pidió */}
+        {pedido.estado_pago === "aprobado" && pedido.estado !== "cancelado" ? <Recibo pedido={pedido} /> : <Items pedido={pedido} />}
 
         {pedido.modo === "comer_adentro" && activo && (
           <p className="text-tenue text-xs text-center">Si te movés de lugar, avisá en la cantina.</p>
