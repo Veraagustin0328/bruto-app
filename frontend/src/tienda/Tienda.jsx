@@ -7,7 +7,7 @@ import { hora, numeroPedido, precio } from "../lib/formato";
 import { misPedidos, olvidarPedido } from "../lib/misPedidos";
 import { Carta, EsqueletoCarta } from "./Carta";
 import Checkout from "./Checkout";
-import { Delivery, DondeEstas, ElegirModo, textoEleccion } from "./ElegirModo";
+import { Delivery, ElegirModo, textoEleccion } from "./ElegirModo";
 import HojaProducto from "./HojaProducto";
 import IntroBruto from "./IntroBruto";
 import { useCarrito } from "./carrito";
@@ -106,16 +106,14 @@ export function ErrorConReintento({ mensaje, onReintentar }) {
   );
 }
 
-// Lo que eligió en "¿Dónde lo comés?" (comer adentro con su ubicación, o take away).
+// Lo que eligió en el inicio: comer acá o take away (la cancha se elige en el checkout).
 // Vive en la pestaña, como el checkout. El delivery no se guarda: no pasa por la carta
 function leerEleccion() {
   const e = sesion.leer(CLAVES.modo);
-  if (e?.modo === "take_away") return e;
-  if (e?.modo === "comer_adentro" && (e.ubicacion || "").trim().length >= 3) return e;
-  return null;
+  return e?.modo === "take_away" || e?.modo === "comer_adentro" ? { modo: e.modo } : null;
 }
 
-// Arriba de la carta: "Comer adentro · Cancha 3" con el botón para cambiarlo
+// Arriba de la carta: "Comer acá" o "Take away", con el botón para cambiarlo
 function BarraEleccion({ eleccion, onCambiar }) {
   return (
     <div className="mx-4 mt-1.5 mb-1 flex items-center justify-between gap-3 rounded-xl bg-carbon border border-linea pl-3.5 pr-1.5 py-1.5">
@@ -150,7 +148,7 @@ function BarraCarrito({ onVer }) {
   );
 }
 
-const PASOS = ["modo", "donde", "delivery", "pedido", "datos"];
+const PASOS = ["modo", "delivery", "pedido", "datos"];
 const CHECKOUT = ["pedido", "datos"];
 
 export default function Tienda() {
@@ -159,8 +157,8 @@ export default function Tienda() {
   const { estado, fallo } = useEstadoTienda();
   const { agregar } = useCarrito();
 
-  // Todo va en la misma página con ?paso=: modo (¿dónde lo comés?), donde,
-  // delivery, y pedido y datos (el checkout). La hoja del producto va con ?ver=<id>.
+  // Todo va en la misma página con ?paso=: modo (el inicio), delivery, y
+  // pedido y datos (el checkout). La hoja del producto va con ?ver=<id>.
   // Así el botón "atrás" del celu vuelve un paso o cierra la hoja.
   // Hay un solo QR para todo el complejo: si viene un ?donde= viejo, se ignora
   const [params, setParams] = useSearchParams();
@@ -207,10 +205,9 @@ export default function Tienda() {
   }, [conHistoria, navigate, params, setParams]);
 
   function alElegirModo(modo) {
-    if (modo === "comer_adentro") apilar("donde");
-    else if (modo === "delivery") apilar("delivery");
+    if (modo === "delivery") apilar("delivery");
     else {
-      elegir({ modo: "take_away" });
+      elegir({ modo });
       terminarDeElegir();
     }
   }
@@ -299,35 +296,10 @@ export default function Tienda() {
     );
   }
 
-  if (paso === "donde") {
-    return (
-      <div className="max-w-[560px] mx-auto min-h-dvh">
-        <DondeEstas
-          ubicaciones={estado?.ubicaciones || []}
-          inicial={eleccion?.modo === "comer_adentro" ? eleccion.ubicacion : ""}
-          onVolver={volverUno}
-          onListo={(ubicacion) => {
-            elegir({ modo: "comer_adentro", ubicacion });
-            terminarDeElegir();
-          }}
-        />
-        {intro}
-      </div>
-    );
-  }
-
   if (paso === "delivery") {
     return (
       <div className="max-w-[560px] mx-auto min-h-dvh">
-        <Delivery
-          estado={estado}
-          fallo={fallo}
-          onVolver={volverUno}
-          onTakeAway={() => {
-            elegir({ modo: "take_away" });
-            terminarDeElegir();
-          }}
-        />
+        <Delivery estado={estado} fallo={fallo} onVolver={volverUno} />
         {intro}
       </div>
     );

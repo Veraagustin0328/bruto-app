@@ -37,7 +37,9 @@ class ItemNuevo(BaseModel):
 
 class PedidoNuevo(BaseModel):
     modo: ModoPedido
-    ubicacion: str | None = Field(default=None, max_length=120)
+    # Comer acá: una de las ubicaciones de Configuración ("Estoy en frente de: Cancha 5").
+    # No hay texto libre. El nombre lo pone el backend
+    ubicacion_id: int | None = None
 
     nombre: str = Field(min_length=2, max_length=60)
     apellido: str = Field(min_length=2, max_length=60)
@@ -82,16 +84,12 @@ class PedidoNuevo(BaseModel):
 
     @model_validator(mode="after")
     def validar_ubicacion(self):
-        ubicacion = " ".join((self.ubicacion or "").split())
-
         if self.modo == ModoPedido.comer_adentro:
-            if len(ubicacion) < 3:
-                raise ValueError("Para comer adentro hace falta decir dónde estás")
-            self.ubicacion = ubicacion
+            if self.ubicacion_id is None:
+                raise ValueError("Elegí frente a qué cancha estás así te lo llevamos")
         else:
             # En take away no tiene sentido guardar una ubicación
-            self.ubicacion = None
-
+            self.ubicacion_id = None
         return self
 
 

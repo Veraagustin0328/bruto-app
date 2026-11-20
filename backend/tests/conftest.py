@@ -145,6 +145,12 @@ def mp(monkeypatch):
     return falso
 
 
+def ubicacion_id(db, nombre) -> int:
+    from app.models import Ubicacion
+
+    return db.scalar(select(Ubicacion.id).where(Ubicacion.nombre == nombre))
+
+
 def datos_pedido(db, metodo_pago="efectivo", items=None, **cambios) -> dict:
     # Un pedido típico: una Animal doble con 2 extra carne, para comer adentro
     if items is None:
@@ -160,7 +166,7 @@ def datos_pedido(db, metodo_pago="efectivo", items=None, **cambios) -> dict:
         ]
     datos = {
         "modo": "comer_adentro",
-        "ubicacion": "frente a la cancha 3",
+        "ubicacion_id": ubicacion_id(db, "Cancha 3"),
         "nombre": "Juan",
         "apellido": "Pérez",
         "telefono": "261 555-0142",

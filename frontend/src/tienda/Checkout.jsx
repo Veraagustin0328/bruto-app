@@ -10,7 +10,8 @@ import { useCarrito } from "./carrito";
 import { MODOS } from "./ElegirModo";
 
 // Pantallas 3 y 4 de la maqueta: "Tu pedido" y "Tus datos" (y pago).
-// Dónde lo come ya lo eligió antes de la carta: acá se muestra y se puede cambiar
+// Comer acá o take away ya lo eligió en el inicio: acá se muestra y se puede cambiar.
+// Si come acá, arriba de todo elige frente a qué cancha está (obligatorio)
 
 function Volver({ titulo, onVolver }) {
   return (
@@ -111,14 +112,60 @@ function OpcionPago({ on, onElegir, logo, colorLogo, titulo, bajada }) {
   );
 }
 
+// "Estoy en frente de:" y la grilla de canchas (las prendidas en Configuración).
+// Obligatorio para comer acá, sin texto libre
+function ElegirUbicacion({ ubicaciones, cargando, elegida, error, onElegir }) {
+  return (
+    <section aria-labelledby="titulo-ubicacion" className={`grid gap-2.5 rounded-2xl p-3 -mx-1 border ${error ? "border-rojo bg-rojo/10" : "border-transparent"}`}>
+      <h4 id="titulo-ubicacion" className="font-display text-[26px] tracking-wide">
+        Estoy en frente de:
+      </h4>
+      {cargando ? (
+        <div className="grid grid-cols-3 gap-2 animate-pulse" aria-label="Cargando las canchas">
+          {Array.from({ length: 6 }, (_, i) => (
+            <div key={i} className="h-12 rounded-xl bg-carbon" />
+          ))}
+        </div>
+      ) : ubicaciones.length === 0 ? (
+        <p className="text-tenue text-sm">No pudimos cargar las canchas. Esperá un toque y probá de nuevo.</p>
+      ) : (
+        <div role="radiogroup" aria-label="Estoy en frente de" className="grid grid-cols-3 gap-2">
+          {ubicaciones.map((u) => {
+            const on = u.id === elegida;
+            return (
+              <button
+                key={u.id}
+                type="button"
+                role="radio"
+                aria-checked={on}
+                onClick={() => onElegir(u.id)}
+                className={`min-h-12 px-2 py-2.5 rounded-xl border text-[14px] font-semibold leading-tight break-words transition active:scale-[0.97] ${
+                  on ? "bg-naranja border-naranja text-white" : "bg-carbon border-gris text-texto"
+                }`}
+              >
+                {u.nombre}
+              </button>
+            );
+          })}
+        </div>
+      )}
+      {error && (
+        <p role="alert" className="text-rojo text-[13px] font-semibold">
+          Tocá frente a qué cancha estás así te lo llevamos.
+        </p>
+      )}
+    </section>
+  );
+}
+
 // Lo que va cargando en el checkout se guarda en la pestaña: si toca
 // "+ Agregar algo más" y vuelve, sigue todo como lo dejó
 function leerBorrador() {
   return sesion.leer(CLAVES.borrador, {}) || {};
 }
 
-// "Comer adentro · Te lo llevamos a Cancha 3 · Cambiar"
-function Eleccion({ eleccion, onCambiar }) {
+// "Comer acá · Te lo llevamos a Cancha 3 · Cambiar"
+function Eleccion({ eleccion, ubicacion, onCambiar }) {
   if (!eleccion) {
     return (
       <div role="alert" className="flex items-center justify-between gap-3 p-3.5 rounded-xl bg-carbon border border-naranja">
@@ -136,9 +183,13 @@ function Eleccion({ eleccion, onCambiar }) {
         <b className="block font-display font-normal text-[24px] tracking-wide">{MODOS[eleccion.modo].nombre}</b>
         <small className="block text-tenue text-[13px] mt-0.5 break-words">
           {adentro ? (
-            <>
-              Te lo llevamos a <b className="text-texto font-semibold">{eleccion.ubicacion}</b>
-            </>
+            ubicacion ? (
+              <>
+                Te lo llevamos a <b className="text-texto font-semibold">{ubicacion}</b>
+              </>
+            ) : (
+              "Te lo llevamos adonde estés"
+            )
           ) : (
             "Te avisamos acá cuando esté listo y lo retirás por la cantina"
           )}
@@ -158,7 +209,13 @@ export default function Checkout({ paso, irA, eleccion, onCambiarModo, estadoTie
   const guardados = local.leer(CLAVES.datos, {}) || {};
 
   const modo = eleccion?.modo || null;
-  const ubicacion = modo === "comer_adentro" ? eleccion.ubicacion : null;
+  const adentro = modo === "comer_adentro";
+  // La cancha que eligió. Si Renzo la apagó en el medio, es como no haber elegido
+  const ubicaciones = estadoTienda?.ubicaciones || [];
+  const [ubicacionId, setUbicacionId] = useState(borrador.ubicacion_id ?? null);
+  const ubicacion = adentro ? ubicaciones.find((u) => u.id === ubicacionId) || null : null;
+  const faltaUbicacion = adentro && !ubicacion;
+  const [avisoUbicacion, setAvisoUbicacion] = useState(false);
   const [nombre, setNombre] = useState(borrador.nombre ?? guardados.nombre ?? "");
   const [apellido, setApellido] = useState(borrador.apellido ?? guardados.apellido ?? "");
   const [telefono, setTelefono] = useState(borrador.telefono ?? guardados.telefono ?? "");
@@ -170,8 +227,8 @@ export default function Checkout({ paso, irA, eleccion, onCambiarModo, estadoTie
   const enviandoRef = useRef(false); // para que dos toques rápidos no manden dos pedidos
 
   useEffect(() => {
-    sesion.guardar(CLAVES.borrador, { nombre, apellido, telefono, metodo });
-  }, [nombre, apellido, telefono, metodo]);
+    sesion.guardar(CLAVES.borrador, { nombre, apellido, telefono, metodo, ubicacion_id: ubicacionId });
+  }, [nombre, apellido, telefono, metodo, ubicacionId]);
 
   useEffect(() => {
     window.scrollTo(0, 0);
@@ -199,13 +256,19 @@ export default function Checkout({ paso, irA, eleccion, onCambiarModo, estadoTie
 
   function continuar() {
     if (cerrada || conProblema.length || !modo) return;
+    if (faltaUbicacion) {
+      setAvisoUbicacion(true);
+      window.scrollTo({ top: 0, behavior: "smooth" });
+      return;
+    }
     irA("datos");
   }
 
   async function confirmar() {
     if (enviandoRef.current) return;
-    // Sin dónde lo come no se puede mandar (ej: entró directo con un link a ?paso=datos)
-    if (!modo) {
+    // Sin modo o sin cancha no se puede mandar (ej: entró directo con un link a ?paso=datos)
+    if (!modo || faltaUbicacion) {
+      if (faltaUbicacion) setAvisoUbicacion(true);
       irA("pedido");
       return;
     }
@@ -226,7 +289,7 @@ export default function Checkout({ paso, irA, eleccion, onCambiarModo, estadoTie
       // Misma llave mientras no entre: si se cortó la señal y reintenta, no se duplica
       pedido = await tienda.crearPedido({
         modo,
-        ubicacion,
+        ubicacion_id: adentro ? ubicacion.id : null,
         nombre: nombre.trim(),
         apellido: apellido.trim(),
         telefono: telefono.trim(),
@@ -300,6 +363,21 @@ export default function Checkout({ paso, irA, eleccion, onCambiarModo, estadoTie
       <div className="min-h-dvh flex flex-col">
         <Volver titulo="Tu pedido" onVolver={() => irA(null)} />
         <div className="flex-1 px-4 flex flex-col gap-3">
+          <Eleccion eleccion={eleccion} ubicacion={ubicacion?.nombre} onCambiar={onCambiarModo} />
+          {adentro && (
+            <ElegirUbicacion
+              ubicaciones={ubicaciones}
+              cargando={!estadoTienda}
+              elegida={ubicacion?.id ?? null}
+              error={avisoUbicacion && faltaUbicacion}
+              onElegir={(id) => {
+                setUbicacionId(id);
+                setAvisoUbicacion(false);
+              }}
+            />
+          )}
+
+          <Pregunta>Tu pedido</Pregunta>
           <div>
             {items.map((i) => (
               <ItemCarrito key={i.id} item={i} />
@@ -314,9 +392,6 @@ export default function Checkout({ paso, irA, eleccion, onCambiarModo, estadoTie
               Actualizamos {preciosNuevos === 1 ? "un precio" : "los precios"} de tu pedido con los de ahora.
             </p>
           )}
-
-          <Pregunta>¿Dónde lo comés?</Pregunta>
-          <Eleccion eleccion={eleccion} onCambiar={onCambiarModo} />
 
           <Total total={total} />
 
@@ -333,19 +408,19 @@ export default function Checkout({ paso, irA, eleccion, onCambiarModo, estadoTie
         </div>
 
         <BotonFijo onClick={continuar} disabled={cerrada || conProblema.length > 0 || !modo}>
-          {cerrada ? textoCerrada : !modo ? "ELEGÍ DÓNDE LO COMÉS" : "CONTINUAR"}
+          {cerrada ? textoCerrada : !modo ? "ELEGÍ CÓMO LO QUERÉS" : faltaUbicacion ? "ELEGÍ FRENTE A QUÉ CANCHA ESTÁS" : "CONTINUAR"}
         </BotonFijo>
       </div>
     );
   }
 
   // ---------- paso 2: tus datos + cómo pagás ----------
-  const efectivoBajada = modo === "comer_adentro" ? "Le pagás al que te lo lleva" : "Pagás al retirar en la cantina";
+  const efectivoBajada = adentro ? "Le pagás al que te lo lleva" : "Pagás al retirar en la cantina";
   return (
     <div className="min-h-dvh flex flex-col">
       <Volver titulo="Tus datos" onVolver={() => irA("pedido")} />
       <div className="flex-1 px-4 flex flex-col gap-3">
-        <Eleccion eleccion={eleccion} onCambiar={onCambiarModo} />
+        <Eleccion eleccion={eleccion} ubicacion={ubicacion?.nombre} onCambiar={onCambiarModo} />
         <div className="grid grid-cols-2 gap-2">
           <Campo etiqueta="Nombre" id="nombre" error={errores.nombre}>
             <input id="nombre" className={claseInput} autoComplete="given-name" maxLength={60} value={nombre} aria-invalid={!!errores.nombre} onChange={(e) => setNombre(e.target.value)} />

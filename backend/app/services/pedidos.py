@@ -20,6 +20,7 @@ from app.models import (
     PedidoItemOpcion,
     Producto,
     TipoGrupo,
+    Ubicacion,
 )
 from app.schemas.pedido import ItemNuevo, PedidoMostrador, PedidoNuevo
 
@@ -160,11 +161,23 @@ def armar_items(db: Session, items_pedidos: list[ItemNuevo]) -> tuple[list[Pedid
     return items, total
 
 
+def nombre_ubicacion(db: Session, ubicacion_id: int | None) -> str | None:
+    # Comer acá: la ubicación tiene que existir y estar prendida. Se guarda el
+    # nombre copiado (como los productos), así si Renzo la renombra el pedido queda igual
+    if ubicacion_id is None:
+        return None
+    u = db.get(Ubicacion, ubicacion_id)
+    if u is None or not u.activa:
+        raise PedidoInvalido("Esa ubicación ya no está disponible. Elegí otra")
+    return u.nombre
+
+
 def crear_pedido(db: Session, datos: PedidoNuevo, clave: str | None = None) -> Pedido:
     """Arma y guarda el pedido. Si viene `clave` (el Idempotency-Key del celu)
     y dos pedidos con la misma llegan a la vez, el segundo choca con la columna
     única: ahí devuelvo el primero en vez de explotar (ver crear_o_repetir)."""
     items, total = armar_items(db, datos.items)
+    ubicacion = nombre_ubicacion(db, datos.ubicacion_id)
 
     # Efectivo: entra directo a la cantina y se cobra al entregar.
     # Mercado Pago: queda esperando hasta que MP confirme el pago (webhook)
@@ -176,7 +189,7 @@ def crear_pedido(db: Session, datos: PedidoNuevo, clave: str | None = None) -> P
     pedido = Pedido(
         numero=siguiente_numero(db),
         modo=datos.modo,
-        ubicacion=datos.ubicacion,
+        ubicacion=ubicacion,
         nombre=datos.nombre,
         apellido=datos.apellido,
         telefono=datos.telefono,

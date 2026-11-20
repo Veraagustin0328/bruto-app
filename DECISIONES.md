@@ -596,3 +596,10 @@ Todo en la rama `cambios-renzo-2`. No hubo push, ni deploy, ni merge, y no se to
 - En Configuración, tarjeta "Canchas": el nombre se edita tocándolo (se guarda al salir del campo o con Enter), switch para prender/apagar, flechas para ordenar y "+ Agregar".
 - `?donde=` se ignora: saqué la lógica del QR por cancha de la tienda y el texto "Estás en Cancha 3" de la intro. Borré `src/config.js` (solo tenía las 4 canchas de prueba).
 - En los tests, la base arranca con las 12 canchas (como la deja la migración), en `conftest.py`.
+
+**2 · Nuevo flujo del cliente**
+- **Cambio en el backend que ya andaba:** `POST /api/tienda/pedidos` ya no recibe `ubicacion` (texto libre) sino `ubicacion_id` (una de la tabla, prendida). Si falta en comer acá: 422 "Elegí frente a qué cancha estás"; si no existe o está apagada: 400 "Esa ubicación ya no está disponible. Elegí otra". En el pedido se sigue guardando el **nombre** copiado en `ubicacion` (como los productos): si Renzo renombra una cancha, los pedidos viejos quedan como estaban. Así el panel, la cocina y la ticketera no cambian.
+- Inicio: "¿Cómo lo querés?" con **Comer acá**, **Take away** y **Delivery** (este último solo si hay alguna app prendida). Cambié el título de "¿Dónde lo comés?" porque ya no se elige la cancha ahí. En el panel y la caja sigue diciendo "Comer adentro" (es lo que conocen los chicos); solo el cliente ve "Comer acá".
+- Comer acá va directo a la carta (se fue la pantalla "¿Dónde estás?"). La cancha se elige en el checkout, arriba de todo ("Estoy en frente de:", grilla de 3 columnas). Si toca Continuar sin elegir, se marca en rojo y sube. La elección queda en el borrador de la pestaña; si Renzo apaga esa cancha en el medio, se le pide que elija otra.
+- Delivery sin apps: el botón no sale. Si alguien entra igual con un link directo a `?paso=delivery`, ve "Hoy no hay delivery" con un botón Volver.
+- Agregué el color `rojo` (#ef4444) al tema para lo malo (errores, descuentos, cancelados), como pide la tarea.

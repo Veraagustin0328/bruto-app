@@ -74,8 +74,8 @@ class Pedido(Base):
 
     modo: Mapped[ModoPedido] = mapped_column(Enum(ModoPedido, native_enum=False))
 
-    # Texto libre tipo "frente a la cancha 3". Obligatorio si es comer_adentro,
-    # eso se valida en el schema
+    # Comer acá: el nombre de la ubicación que eligió ("Cancha 3"), copiado de la
+    # tabla ubicaciones. Los pedidos de antes de la tarea 4 tienen texto libre
     ubicacion: Mapped[str | None] = mapped_column(String(120))
 
     # En mostrador el nombre es opcional y no hay apellido ni teléfono: van vacíos ("")

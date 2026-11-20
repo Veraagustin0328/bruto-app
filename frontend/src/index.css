@@ -11,6 +11,7 @@
   --color-tenue: #a69c95;
   --color-ok: #3dbe7a;
   --color-alerta: #f2b33d;
+  --color-rojo: #ef4444; /* lo malo: descuentos, cancelados, errores */
   --color-mp: #009ee3;
 
   --font-display: "Bebas Neue", "Oswald", Impact, "Arial Narrow", sans-serif;

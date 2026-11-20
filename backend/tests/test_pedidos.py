@@ -1,6 +1,6 @@
 import pytest
 
-from tests.conftest import datos_pedido, hacer_pedido, opcion, producto
+from tests.conftest import datos_pedido, hacer_pedido, opcion, producto, ubicacion_id
 
 
 def item(db, nombre, cantidad=1, opciones=(), nota=None):
@@ -150,19 +150,19 @@ def test_producto_que_no_existe(client, db, carta):
 
 
 def test_comer_adentro_sin_ubicacion(client, db, carta):
-    r = client.post("/api/tienda/pedidos", json=datos_pedido(db, ubicacion="  "))
+    r = client.post("/api/tienda/pedidos", json=datos_pedido(db, ubicacion_id=None))
     assert r.status_code == 422
-    assert "dónde estás" in r.text
+    assert "frente a qué cancha" in r.text
 
 
 def test_take_away_no_guarda_ubicacion(client, db, carta):
-    p = hacer_pedido(client, db, modo="take_away", ubicacion="cancha 1")
+    p = hacer_pedido(client, db, modo="take_away", ubicacion_id=ubicacion_id(db, "Cancha 1"))
     assert p["ubicacion"] is None
 
 
-def test_ubicacion_se_limpia(client, db, carta):
-    p = hacer_pedido(client, db, ubicacion="  frente   a la  cancha 3 ")
-    assert p["ubicacion"] == "frente a la cancha 3"
+def test_se_guarda_el_nombre_de_la_ubicacion(client, db, carta):
+    p = hacer_pedido(client, db)
+    assert p["ubicacion"] == "Cancha 3"
 
 
 @pytest.mark.parametrize("telefono", ["123", "abc", "1" * 20])
