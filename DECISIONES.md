@@ -579,3 +579,20 @@ Para volver atrás: `alembic downgrade a1c4e9d2b7f3` (con lo que conté arriba d
 - Si el QR de la caja es el QR fijo de Mercado Pago del local (hoy el sistema no lo verifica: el chico marca que cobró).
 - Si quiere que el "paga con" y el vuelto salgan impresos en la comanda (hoy no se guardan).
 - Lo que sigue pendiente de antes: cantidad de canchas para los QR, horario real, precio de la opción veggie, datos de la ticketera y la cuenta de MP de producción.
+
+---
+
+# Tarea 4 (cambios de Renzo, segunda tanda)
+
+Todo en la rama `cambios-renzo-2`. No hubo push, ni deploy, ni merge, y no se tocó el `.env` ni tu base de Docker. Un commit por sección.
+
+## Decisiones que tomé yo
+
+**1 · Canchas**
+- Tabla `ubicaciones` (`id`, `nombre` hasta 40 letras, `orden`, `activa`). La migración carga "Cancha 1" a "Cancha 12" prendidas. "Fijas en config" lo tomé como: arrancan cargadas por la migración y después las maneja Renzo.
+- **No hay borrar**: se apagan (lo que pide la tarea: renombrar, reordenar, agregar y apagar). Así nunca queda un pedido apuntando a algo que no existe.
+- Nombres sin repetir (sin importar mayúsculas), hasta 40 ubicaciones.
+- Rutas nuevas (solo admin): `POST /api/config/ubicaciones`, `PATCH /api/config/ubicaciones/{id}` (`nombre` y/o `activa`) y `PUT /api/config/ubicaciones/orden` (todos los ids, como el orden de la carta). Cada una avisa `config_actualizada`. `GET /api/config` trae todas; `GET /api/tienda/estado` trae solo las prendidas, en orden (`ubicaciones: [{id, nombre}]`).
+- En Configuración, tarjeta "Canchas": el nombre se edita tocándolo (se guarda al salir del campo o con Enter), switch para prender/apagar, flechas para ordenar y "+ Agregar".
+- `?donde=` se ignora: saqué la lógica del QR por cancha de la tienda y el texto "Estás en Cancha 3" de la intro. Borré `src/config.js` (solo tenía las 4 canchas de prueba).
+- En los tests, la base arranca con las 12 canchas (como la deja la migración), en `conftest.py`.

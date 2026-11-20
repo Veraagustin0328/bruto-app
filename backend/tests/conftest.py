@@ -46,6 +46,12 @@ HASH = bcrypt.hashpw(PASSWORD.encode(), bcrypt.gensalt(rounds=4)).decode()
 @pytest.fixture(autouse=True)
 def base_limpia():
     Base.metadata.create_all(engine)
+    # Lo mismo que carga la migración: las 12 canchas
+    from app.models import Ubicacion
+
+    with SessionLocal() as s:
+        s.add_all(Ubicacion(nombre=f"Cancha {n}", orden=n - 1) for n in range(1, 13))
+        s.commit()
     yield
     Base.metadata.drop_all(engine)
 

@@ -66,6 +66,7 @@ const CAMPOS = {
   porcentaje: "el porcentaje",
   link: "el link",
   apps: "las apps de delivery",
+  ubicacion_id: "frente a qué cancha estás",
   mensaje_cerrado: "el mensaje de cerrado",
   mensaje_pausado: "el mensaje de pausa",
   mensaje: "el mensaje",
@@ -245,6 +246,10 @@ export const config = {
   horarios: (dias) => put("/api/config/horarios", { dias }),
   // La lista entera de apps de delivery ({ nombre, link }), en orden
   delivery: (apps) => put("/api/config/delivery", { apps }),
+  // Ubicaciones (las canchas): agregar, renombrar, prender/apagar y ordenar
+  crearUbicacion: (nombre) => post("/api/config/ubicaciones", { nombre }),
+  editarUbicacion: (id, cambios) => patch(`/api/config/ubicaciones/${id}`, cambios),
+  ordenarUbicaciones: (ids) => put("/api/config/ubicaciones/orden", { ids }),
   // La pausa la puede tocar también la cantina
   pausa: () => conToken("/api/config/pausa"),
   pausar: (pausado) => put("/api/config/pausa", { pausado }),

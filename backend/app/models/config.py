@@ -43,3 +43,14 @@ class AppDelivery(Base):
     nombre: Mapped[str] = mapped_column(String(40))
     link: Mapped[str] = mapped_column(String(500))
     orden: Mapped[int] = mapped_column(Integer, default=0)
+
+
+class Ubicacion(Base):
+    # Las canchas (y lo que agregue Renzo: "Quincho", "Barra"...). El cliente
+    # elige una en el checkout de comer acá: "Estoy en frente de: Cancha 5"
+    __tablename__ = "ubicaciones"
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    nombre: Mapped[str] = mapped_column(String(40))
+    orden: Mapped[int] = mapped_column(Integer, default=0)
+    activa: Mapped[bool] = mapped_column(Boolean, default=True)  # apagada = no se ofrece

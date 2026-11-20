@@ -82,7 +82,9 @@ def test_estado_abierto(client, db, horario_inicial, monkeypatch):
     mover_reloj(monkeypatch, cuando(LUNES, 20))
     r = client.get("/api/tienda/estado")
     assert r.status_code == 200
-    assert r.json() == {
+    estado = r.json()
+    assert len(estado.pop("ubicaciones")) == 12  # las canchas, ver test_t4_ubicaciones
+    assert estado == {
         "abierto": True, "pausado": False, "acepta_pedidos": True, "mensaje": None,
         "apps_delivery": [],
         "horario_hoy": {"dia_semana": 0, "abierto": True, "abre": "18:00:00", "cierra": "00:30:00"},

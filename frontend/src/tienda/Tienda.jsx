@@ -162,33 +162,18 @@ export default function Tienda() {
   // Todo va en la misma página con ?paso=: modo (¿dónde lo comés?), donde,
   // delivery, y pedido y datos (el checkout). La hoja del producto va con ?ver=<id>.
   // Así el botón "atrás" del celu vuelve un paso o cierra la hoja.
-  // ?donde=Cancha 3 viene del QR de la cancha
+  // Hay un solo QR para todo el complejo: si viene un ?donde= viejo, se ignora
   const [params, setParams] = useSearchParams();
   const location = useLocation();
   const navigate = useNavigate();
   const paso = PASOS.includes(params.get("paso")) ? params.get("paso") : null;
-  const donde = (params.get("donde") || "").trim().replace(/\s+/g, " ").slice(0, 120);
   const verId = Number(params.get("ver")) || null;
 
-  // Con el QR de una cancha no pregunta nada: comer adentro en esa cancha.
-  // Me acuerdo de qué QR ya usé, así si después cambia a take away no lo piso al recargar
-  const [eleccion, setEleccion] = useState(() => {
-    const guardada = leerEleccion();
-    if (donde.length >= 3 && guardada?.qr !== donde) {
-      const delQR = { modo: "comer_adentro", ubicacion: donde, qr: donde };
-      sesion.guardar(CLAVES.modo, delQR);
-      return delQR;
-    }
-    return guardada;
-  });
-  const elegir = useCallback(
-    (nueva) => {
-      const e = donde ? { ...nueva, qr: donde } : nueva;
-      sesion.guardar(CLAVES.modo, e);
-      setEleccion(e);
-    },
-    [donde],
-  );
+  const [eleccion, setEleccion] = useState(leerEleccion);
+  const elegir = useCallback((nueva) => {
+    sesion.guardar(CLAVES.modo, nueva);
+    setEleccion(nueva);
+  }, []);
 
   // Cuántas pantallas de "elegir" apilé arriba de donde arrancó (la carta o el
   // checkout). Al terminar de elegir vuelvo todas juntas: así "atrás" no repite pantallas
@@ -303,7 +288,7 @@ export default function Tienda() {
     </>
   );
   const intro = verIntro && (
-    <IntroBruto donde={eleccion?.modo === "comer_adentro" && eleccion.qr ? eleccion.ubicacion : ""} onTerminar={terminarIntro} />
+    <IntroBruto onTerminar={terminarIntro} />
   );
 
   if (CHECKOUT.includes(paso)) {
@@ -318,6 +303,7 @@ export default function Tienda() {
     return (
       <div className="max-w-[560px] mx-auto min-h-dvh">
         <DondeEstas
+          ubicaciones={estado?.ubicaciones || []}
           inicial={eleccion?.modo === "comer_adentro" ? eleccion.ubicacion : ""}
           onVolver={volverUno}
           onListo={(ubicacion) => {
@@ -347,7 +333,7 @@ export default function Tienda() {
     );
   }
 
-  // Primero "¿dónde lo comés?" (salvo que venga del QR de una cancha), después la carta
+  // Primero "¿dónde lo comés?", después la carta
   if (paso === "modo" || !eleccion) {
     return (
       <div className="max-w-[560px] mx-auto min-h-dvh">

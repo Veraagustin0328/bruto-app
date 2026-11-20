@@ -1,6 +1,5 @@
 import { useState } from "react";
 import { Campo, claseInput } from "../componentes/Controles";
-import { CANCHAS } from "../config";
 
 // Lo primero que ve el cliente después de la intro: ¿dónde lo comés?
 // Comer adentro → dónde estás → carta. Take away → carta. Delivery → las apps
@@ -128,7 +127,7 @@ function Volver({ titulo, onVolver }) {
 }
 
 // Comer adentro: dónde estás (el mismo campo y botones de cancha del checkout de antes)
-export function DondeEstas({ inicial = "", onListo, onVolver }) {
+export function DondeEstas({ ubicaciones, inicial = "", onListo, onVolver }) {
   const [ubicacion, setUbicacion] = useState(inicial);
   const [error, setError] = useState(null);
 
@@ -163,7 +162,7 @@ export function DondeEstas({ inicial = "", onListo, onVolver }) {
           />
         </Campo>
         <div className="flex gap-2 flex-wrap">
-          {CANCHAS.map((c) => (
+          {ubicaciones.map(({ nombre: c }) => (
             <button
               key={c}
               type="button"

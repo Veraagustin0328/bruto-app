@@ -7,7 +7,7 @@ import Marco from "./Marco";
 import Pausa from "./Pausa";
 import useEventosPanel from "./useEventosPanel";
 
-// Configuración (solo admin): pausa, horario de cada día, mensajes y apps de delivery
+// Configuración (solo admin): pausa, horario de cada día, mensajes, canchas y apps de delivery
 
 const DIAS = ["Lunes", "Martes", "Miércoles", "Jueves", "Viernes", "Sábado", "Domingo"];
 
@@ -174,6 +174,105 @@ function CampoGuardable({ etiqueta, id, valor, ayuda, multilinea = false, placeh
         </div>
       )}
     </div>
+  );
+}
+
+// Las canchas: el cliente elige una en "Estoy en frente de:". No se borran, se apagan
+function Ubicaciones({ inicial, onGuardado, avisar }) {
+  const [nombres, setNombres] = useState(() => Object.fromEntries(inicial.map((u) => [u.id, u.nombre])));
+  const [nueva, setNueva] = useState("");
+  const [ocupado, setOcupado] = useState(false);
+  const [error, setError] = useState(null);
+
+  async function hacer(accion, textoOk) {
+    setOcupado(true);
+    setError(null);
+    try {
+      onGuardado(await accion());
+      if (textoOk) avisar(textoOk);
+      return true;
+    } catch (e) {
+      setError(e.message);
+      return false;
+    } finally {
+      setOcupado(false);
+    }
+  }
+
+  function renombrar(u) {
+    const nombre = (nombres[u.id] || "").trim().replace(/\s+/g, " ");
+    if (nombre === u.nombre) return;
+    if (!nombre) {
+      setNombres((n) => ({ ...n, [u.id]: u.nombre }));
+      return;
+    }
+    hacer(() => api.editarUbicacion(u.id, { nombre }), `Ahora se llama ${nombre}`).then((ok) => {
+      if (!ok) setNombres((n) => ({ ...n, [u.id]: u.nombre }));
+    });
+  }
+
+  function mover(i, delta) {
+    const ids = inicial.map((u) => u.id);
+    [ids[i], ids[i + delta]] = [ids[i + delta], ids[i]];
+    hacer(() => api.ordenarUbicaciones(ids));
+  }
+
+  async function agregar(e) {
+    e.preventDefault();
+    const nombre = nueva.trim().replace(/\s+/g, " ");
+    if (!nombre) return;
+    if (await hacer(() => api.crearUbicacion(nombre), `${nombre} agregada`)) setNueva("");
+  }
+
+  const activas = inicial.filter((u) => u.activa).length;
+  return (
+    <>
+      <p className="text-tenue text-[13px]">
+        {activas} de {inicial.length} prendidas. Las apagadas no le aparecen al cliente.
+      </p>
+      <ul className="grid gap-1.5">
+        {inicial.map((u, i) => (
+          <li key={u.id} className={`rounded-xl bg-carbon pl-2 pr-1.5 py-1.5 flex items-center gap-2 ${u.activa ? "" : "opacity-60"}`}>
+            <input
+              aria-label={`Nombre de ${u.nombre}`}
+              className={`${claseInput} py-1.5 flex-1 min-w-0`}
+              maxLength={40}
+              value={nombres[u.id] ?? u.nombre}
+              disabled={ocupado}
+              onChange={(e) => setNombres((n) => ({ ...n, [u.id]: e.target.value }))}
+              onBlur={() => renombrar(u)}
+              onKeyDown={(e) => e.key === "Enter" && e.currentTarget.blur()}
+            />
+            <Interruptor
+              prendido={u.activa}
+              disabled={ocupado}
+              etiqueta={`${u.nombre}: ${u.activa ? "prendida" : "apagada"}`}
+              onCambiar={(v) => hacer(() => api.editarUbicacion(u.id, { activa: v }), `${u.nombre} ${v ? "prendida" : "apagada"}`)}
+            />
+            <Boton secundario disabled={ocupado || i === 0} onClick={() => mover(i, -1)} aria-label={`Subir ${u.nombre}`}>
+              ↑
+            </Boton>
+            <Boton secundario disabled={ocupado || i === inicial.length - 1} onClick={() => mover(i, 1)} aria-label={`Bajar ${u.nombre}`}>
+              ↓
+            </Boton>
+          </li>
+        ))}
+      </ul>
+      <form onSubmit={agregar} className="flex gap-2">
+        <input
+          aria-label="Nombre de la ubicación nueva"
+          className={`${claseInput} py-2 flex-1 min-w-0`}
+          maxLength={40}
+          placeholder="Ej: Cancha 13, Quincho"
+          value={nueva}
+          onChange={(e) => setNueva(e.target.value)}
+        />
+        <Boton type="submit" disabled={ocupado || !nueva.trim()}>
+          + Agregar
+        </Boton>
+      </form>
+      {error && <p className="p-3 rounded-xl bg-naranja/15 text-naranja text-sm">{error}</p>}
+    </>
   );
 }
 
@@ -373,9 +472,27 @@ export default function Configuracion({ sesion }) {
           </Tarjeta>
         </div>
 
-        <Tarjeta titulo="Horario" bajada="De 18:00 a 00:30 pasa la medianoche: la madrugada del martes cuenta como turno del lunes.">
-          {!datos ? <Esqueleto alto="h-80" /> : <Horarios key={JSON.stringify(datos.horarios)} inicial={datos.horarios} onGuardado={setDatos} avisar={avisar} />}
-        </Tarjeta>
+        <div className="grid gap-4">
+          <Tarjeta titulo="Horario" bajada="De 18:00 a 00:30 pasa la medianoche: la madrugada del martes cuenta como turno del lunes.">
+            {!datos ? <Esqueleto alto="h-80" /> : <Horarios key={JSON.stringify(datos.horarios)} inicial={datos.horarios} onGuardado={setDatos} avisar={avisar} />}
+          </Tarjeta>
+
+          <Tarjeta titulo="Canchas" bajada="Lo que elige el cliente en “Estoy en frente de:” cuando come acá. Tocá el nombre para cambiarlo.">
+            {!datos ? (
+              <Esqueleto alto="h-64" />
+            ) : (
+              <Ubicaciones
+                key={JSON.stringify(datos.ubicaciones)}
+                inicial={datos.ubicaciones}
+                onGuardado={(r) => {
+                  setDatos(r);
+                  setVersion((v) => v + 1);
+                }}
+                avisar={avisar}
+              />
+            )}
+          </Tarjeta>
+        </div>
       </div>
       <Avisos avisos={avisos} />
     </Marco>

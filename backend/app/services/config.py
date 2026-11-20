@@ -6,7 +6,8 @@ from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from app.config import settings
-from app.models.config import AppDelivery, Configuracion, Horario
+from app.models.config import AppDelivery, Configuracion, Horario, Ubicacion
+from app.schemas.config import MAX_UBICACIONES
 
 
 def ahora_local() -> datetime:
@@ -42,6 +43,59 @@ def cambiar_apps_delivery(db: Session, apps: list) -> list[AppDelivery]:
         db.add(AppDelivery(nombre=app.nombre, link=app.link, orden=orden))
     db.commit()
     return apps_delivery(db)
+
+
+class ConfigInvalida(Exception):
+    """Algo de la configuración no cierra (va como 400, con el mensaje para Renzo)."""
+
+
+# ---------- ubicaciones (las canchas) ----------
+
+
+def ubicaciones(db: Session, solo_activas: bool = False) -> list[Ubicacion]:
+    consulta = select(Ubicacion).order_by(Ubicacion.orden, Ubicacion.id)
+    if solo_activas:
+        consulta = consulta.where(Ubicacion.activa.is_(True))
+    return list(db.scalars(consulta))
+
+
+def _nombre_repetido(db: Session, nombre: str, menos_id: int | None = None) -> bool:
+    return any(u.nombre.lower() == nombre.lower() and u.id != menos_id for u in ubicaciones(db))
+
+
+def crear_ubicacion(db: Session, nombre: str, activa: bool = True) -> Ubicacion:
+    todas = ubicaciones(db)
+    if len(todas) >= MAX_UBICACIONES:
+        raise ConfigInvalida(f"Como mucho {MAX_UBICACIONES} ubicaciones")
+    if _nombre_repetido(db, nombre):
+        raise ConfigInvalida(f"Ya hay una ubicación que se llama {nombre}")
+    u = Ubicacion(nombre=nombre, activa=activa, orden=max((x.orden for x in todas), default=-1) + 1)
+    db.add(u)
+    db.commit()
+    return u
+
+
+def editar_ubicacion(db: Session, u: Ubicacion, nombre: str | None, activa: bool | None) -> Ubicacion:
+    if nombre is not None:
+        if _nombre_repetido(db, nombre, u.id):
+            raise ConfigInvalida(f"Ya hay una ubicación que se llama {nombre}")
+        u.nombre = nombre
+    if activa is not None:
+        u.activa = activa
+    db.commit()
+    return u
+
+
+def ordenar_ubicaciones(db: Session, ids: list[int]):
+    actuales = {u.id: u for u in ubicaciones(db)}
+    if len(ids) != len(set(ids)) or set(ids) != set(actuales):
+        raise ConfigInvalida("Mandá todos los ids, sin repetir ni agregar otros")
+    for posicion, id_ in enumerate(ids):
+        actuales[id_].orden = posicion
+    db.commit()
+
+
+# ---------- horario ----------
 
 
 def _dentro(h: Horario, dia: int, hora: time) -> bool:
@@ -97,6 +151,7 @@ def estado_tienda(db: Session, ahora: datetime | None = None) -> dict:
         "mensaje": mensaje,
         "apps_delivery": apps_delivery(db),
         "horario_hoy": h if h and h.abierto else None,
+        "ubicaciones": ubicaciones(db, solo_activas=True),
     }
 
 

@@ -1,16 +1,26 @@
-"""Configuración de la cantina: horario, pausa, mensajes y apps de delivery.
+"""Configuración de la cantina: horario, pausa, mensajes, apps de delivery y ubicaciones.
 
 Todo solo admin, salvo pausar y despausar los pedidos, que también lo hace la
 cantina (si a la noche Renzo no está y la cocina explota, lo tienen que poder frenar).
 Cada cambio le avisa "config_actualizada" a los paneles abiertos.
 """
-from fastapi import APIRouter, BackgroundTasks, Depends
+from fastapi import APIRouter, BackgroundTasks, Depends, HTTPException, status
 from sqlalchemy.orm import Session
 
 from app.database import get_db
 from app.deps import requiere_rol
-from app.models import Horario, Rol, Usuario
-from app.schemas.config import AppsDeliveryIn, ConfigCambios, ConfigOut, HorariosIn, PausaIn, PausaOut
+from app.models import Horario, Rol, Ubicacion, Usuario
+from app.schemas.config import (
+    AppsDeliveryIn,
+    ConfigCambios,
+    ConfigOut,
+    HorariosIn,
+    OrdenUbicaciones,
+    PausaIn,
+    PausaOut,
+    UbicacionCambios,
+    UbicacionNueva,
+)
 from app.services import config as srv
 from app.ws import avisar_config
 
@@ -25,7 +35,12 @@ def armar(db: Session) -> ConfigOut:
     salida = ConfigOut.model_validate(config)
     salida.horarios = srv.horarios(db)
     salida.apps_delivery = srv.apps_delivery(db)
+    salida.ubicaciones = srv.ubicaciones(db)
     return salida
+
+
+def a_400(e: srv.ConfigInvalida) -> HTTPException:
+    return HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail=str(e))
 
 
 @router.get("", response_model=ConfigOut)
@@ -72,6 +87,53 @@ def cambiar_delivery(
 ):
     # La lista entera de apps de delivery, en orden. [] = la tienda dice que no hay delivery
     srv.cambiar_apps_delivery(db, datos.apps)
+    avisos.add_task(avisar_config)
+    return armar(db)
+
+
+# ---------- ubicaciones (las canchas): solo admin ----------
+# No hay "borrar": se apagan. Así un pedido viejo nunca queda apuntando a algo que no existe
+
+
+@router.post("/ubicaciones", response_model=ConfigOut, status_code=status.HTTP_201_CREATED)
+def crear_ubicacion(
+    datos: UbicacionNueva, avisos: BackgroundTasks,
+    db: Session = Depends(get_db), _: Usuario = Depends(solo_admin),
+):
+    try:
+        srv.crear_ubicacion(db, datos.nombre, datos.activa)
+    except srv.ConfigInvalida as e:
+        raise a_400(e)
+    avisos.add_task(avisar_config)
+    return armar(db)
+
+
+@router.put("/ubicaciones/orden", response_model=ConfigOut)
+def ordenar_ubicaciones(
+    datos: OrdenUbicaciones, avisos: BackgroundTasks,
+    db: Session = Depends(get_db), _: Usuario = Depends(solo_admin),
+):
+    try:
+        srv.ordenar_ubicaciones(db, datos.ids)
+    except srv.ConfigInvalida as e:
+        raise a_400(e)
+    avisos.add_task(avisar_config)
+    return armar(db)
+
+
+@router.patch("/ubicaciones/{ubicacion_id}", response_model=ConfigOut)
+def editar_ubicacion(
+    ubicacion_id: int, cambios: UbicacionCambios, avisos: BackgroundTasks,
+    db: Session = Depends(get_db), _: Usuario = Depends(solo_admin),
+):
+    # Renombrar y prender/apagar
+    u = db.get(Ubicacion, ubicacion_id)
+    if u is None:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="No existe esa ubicación")
+    try:
+        srv.editar_ubicacion(db, u, cambios.nombre, cambios.activa)
+    except srv.ConfigInvalida as e:
+        raise a_400(e)
     avisos.add_task(avisar_config)
     return armar(db)
 

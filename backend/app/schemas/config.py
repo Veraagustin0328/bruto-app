@@ -83,6 +83,58 @@ class AppsDeliveryIn(BaseModel):
         return v
 
 
+MAX_UBICACIONES = 40
+
+
+def _limpiar_nombre_ubicacion(v: str) -> str:
+    v = " ".join(v.split())
+    if not v:
+        raise ValueError("Ponele un nombre, ej: Cancha 13")
+    return v
+
+
+class UbicacionOut(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+
+    id: int
+    nombre: str  # "Cancha 5"
+    orden: int
+    activa: bool
+
+
+class UbicacionTienda(BaseModel):
+    # Lo que ve el cliente en "Estoy en frente de:"
+    model_config = ConfigDict(from_attributes=True)
+
+    id: int
+    nombre: str
+
+
+class UbicacionNueva(BaseModel):
+    nombre: str = Field(min_length=1, max_length=40)
+    activa: bool = True
+
+    @field_validator("nombre")
+    @classmethod
+    def limpiar(cls, v: str):
+        return _limpiar_nombre_ubicacion(v)
+
+
+class UbicacionCambios(BaseModel):
+    nombre: str | None = Field(default=None, min_length=1, max_length=40)
+    activa: bool | None = None
+
+    @field_validator("nombre")
+    @classmethod
+    def limpiar(cls, v):
+        return None if v is None else _limpiar_nombre_ubicacion(v)
+
+
+class OrdenUbicaciones(BaseModel):
+    # Todos los ids, en el orden nuevo
+    ids: list[int] = Field(min_length=1)
+
+
 class ConfigOut(BaseModel):
     model_config = ConfigDict(from_attributes=True)
 
@@ -91,6 +143,7 @@ class ConfigOut(BaseModel):
     mensaje_pausado: str
     apps_delivery: list[AppDeliveryOut] = []
     horarios: list[HorarioOut] = []
+    ubicaciones: list[UbicacionOut] = []  # todas, prendidas y apagadas
 
 
 class ConfigCambios(BaseModel):
@@ -107,6 +160,7 @@ class EstadoTienda(BaseModel):
     mensaje: str | None  # para mostrar si no acepta pedidos
     apps_delivery: list[AppDeliveryOut]  # PedidosYa y las que cargue Renzo. Vacía = no hay delivery
     horario_hoy: HorarioOut | None
+    ubicaciones: list[UbicacionTienda]  # solo las activas, en orden
 
 
 class PausaIn(BaseModel):

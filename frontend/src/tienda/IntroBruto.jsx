@@ -70,7 +70,7 @@ function escalaPara() {
   return Math.min(w / 280, h / 600, 1.6);
 }
 
-export default function IntroBruto({ donde, onTerminar }) {
+export default function IntroBruto({ onTerminar }) {
   const quieta = useRef(
     typeof window !== "undefined" && window.matchMedia?.("(prefers-reduced-motion: reduce)").matches,
   ).current;
@@ -137,15 +137,7 @@ export default function IntroBruto({ donde, onTerminar }) {
 
           <div className="final">
             <p>
-              {donde ? (
-                <>
-                  Estás en <b>{donde}</b>. Pedí y <b>te lo llevamos</b>
-                </>
-              ) : (
-                <>
-                  Pedí desde la cancha y <b>te lo llevamos</b>
-                </>
-              )}
+              Pedí desde la cancha y <b>te lo llevamos</b>
             </p>
             <span className="boton">VER LA CARTA</span>
           </div>
