@@ -4,12 +4,15 @@ import { useCallback, useEffect, useState } from "react";
 
 // ---------- avisitos de abajo ("Guardado", "Acordate de devolver el pago") ----------
 
+// accion (opcional): un botón que va adentro del aviso, ej. "Mandar recibo"
+// después de cobrar. Con botón el aviso dura más, para que lleguen a tocarlo
 export function useAvisos() {
   const [avisos, setAvisos] = useState([]);
-  const avisar = useCallback((texto, tipo = "ok") => {
+  const avisar = useCallback((texto, tipo = "ok", accion = null) => {
     const id = Math.random();
-    setAvisos((a) => [...a, { id, texto, tipo }]);
-    setTimeout(() => setAvisos((a) => a.filter((x) => x.id !== id)), tipo === "alerta" ? 9000 : 4000);
+    setAvisos((a) => [...a, { id, texto, tipo, accion }]);
+    const dura = accion ? 15000 : tipo === "alerta" ? 9000 : 4000;
+    setTimeout(() => setAvisos((a) => a.filter((x) => x.id !== id)), dura);
   }, []);
   return { avisos, avisar };
 }
@@ -22,9 +25,10 @@ export function Avisos({ avisos }) {
           key={a.id}
           className={`max-w-md w-full rounded-xl px-4 py-3 text-sm font-semibold shadow-lg ${
             a.tipo === "alerta" ? "bg-alerta text-[#2a1d02]" : a.tipo === "error" ? "bg-naranja text-white" : "bg-gris text-texto"
-          }`}
+          } ${a.accion ? "pointer-events-auto flex items-center justify-between gap-3 flex-wrap" : ""}`}
         >
-          {a.texto}
+          <span>{a.texto}</span>
+          {a.accion}
         </div>
       ))}
     </div>

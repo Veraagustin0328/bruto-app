@@ -9,6 +9,8 @@ from decimal import ROUND_HALF_UP, Decimal
 from urllib.parse import quote
 from zoneinfo import ZoneInfo
 
+from sqlalchemy.orm import Session
+
 from app.config import settings
 from app.models import EstadoPago, EstadoPedido, MetodoPago, OrigenDescuento, Pedido, TipoDescuento
 from app.services.pedidos import PedidoInvalido
@@ -115,6 +117,15 @@ def numero_whatsapp(p: Pedido) -> str:
 def link_whatsapp(p: Pedido, texto: str) -> str:
     # quote con safe="" codifica todo: saltos de línea, tildes, emojis, $, *, &...
     return f"https://wa.me/{numero_whatsapp(p)}?text={quote(texto, safe='')}"
+
+
+def marcar_enviado(db: Session, p: Pedido) -> Pedido:
+    """Anota que se tocó el botón (cada vez, así queda la hora del último).
+    No sabemos si el mensaje salió: con wa.me lo manda la persona a mano."""
+    validar(p)
+    p.recibo_enviado_at = datetime.now(timezone.utc)
+    db.commit()
+    return p
 
 
 def recibo_whatsapp(p: Pedido) -> dict:

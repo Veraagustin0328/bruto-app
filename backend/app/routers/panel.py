@@ -147,6 +147,23 @@ def recibo_whatsapp(pedido: Pedido = Depends(traer_pedido), _: Usuario = Depends
         raise a_400(e)
 
 
+@router.post("/pedidos/{pedido_id}/recibo-enviado", response_model=PedidoPanelOut)
+def recibo_enviado(
+    avisos: BackgroundTasks,
+    pedido: Pedido = Depends(traer_pedido),
+    db: Session = Depends(get_db),
+    _: Usuario = Depends(cantina),
+):
+    # El panel lo llama cuando se toca "Mandar recibo" (o "Reenviar"), así la
+    # otra compu de la cantina también ve la tilde
+    try:
+        recibo_srv.marcar_enviado(db, pedido)
+    except PedidoInvalido as e:
+        raise a_400(e)
+    avisos.add_task(avisar_pedido, pedido.id, "pedido_actualizado")
+    return srv.buscar(db, pedido.id)
+
+
 @router.patch("/pedidos/{pedido_id}/estado", response_model=PedidoConAviso)
 def cambiar_estado(
     cambio: CambioEstado,

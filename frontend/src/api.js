@@ -193,6 +193,10 @@ export const panel = {
     pedir(`/api/panel/pedidos/${id}/cobrar-y-entregar`, { metodo: "POST", conToken: true }),
   reimprimir: (id) =>
     pedir(`/api/panel/pedidos/${id}/reimprimir`, { metodo: "POST", conToken: true }),
+  // El recibo por WhatsApp: el texto y el wa.me ya armados (no cambia nada)
+  reciboWhatsapp: (id) => pedir(`/api/panel/pedidos/${id}/recibo-whatsapp`, { conToken: true }),
+  // Anota que se tocó "Mandar recibo" (devuelve el pedido con recibo_enviado_at)
+  reciboEnviado: (id) => pedir(`/api/panel/pedidos/${id}/recibo-enviado`, { metodo: "POST", conToken: true }),
   // Lo de Configuración que necesita el panel (si hay ticketera)
   ajustes: () => pedir("/api/panel/ajustes", { conToken: true }),
   // Venta en la caja. clave: una por ticket, así un reintento con mal wifi no la carga dos veces

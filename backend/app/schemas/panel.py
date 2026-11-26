@@ -33,6 +33,7 @@ class PedidoPanelOut(BaseModel):
     notas: str | None
     items: list[ItemOut]
     impreso_at: datetime | None
+    recibo_enviado_at: datetime | None  # cuándo se tocó "Mandar recibo" (no si llegó)
     created_at: datetime
     updated_at: datetime
 

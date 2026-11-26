@@ -5,6 +5,7 @@ import { CLASE_MODO, NOMBRE_METODO, NOMBRE_MODO } from "../lib/pedido";
 import useSonido from "../lib/sonido";
 import { AvisoConexion, AvisoSonido, Avisos, Boton, EnVivo, useAvisos } from "./comunes";
 import Marco from "./Marco";
+import MandarRecibo, { puedeMandarRecibo } from "./MandarRecibo";
 import Pausa from "./Pausa";
 import usePedidosEnVivo, { useAhora } from "./usePedidosEnVivo";
 
@@ -40,7 +41,8 @@ function TarjetaPedido({ p, nuevo, ahora, ticketera, onActualizado, avisar }) {
   const [error, setError] = useState(null);
   const enCurso = useRef(false); // así dos toques rápidos no mandan dos veces
 
-  async function hacer(accion, textoOk) {
+  // conRecibo: al cobrar, el aviso de "cobrado" trae el botón Mandar recibo
+  async function hacer(accion, textoOk, conRecibo = false) {
     if (enCurso.current) return;
     enCurso.current = true;
     setOcupado(true);
@@ -49,7 +51,9 @@ function TarjetaPedido({ p, nuevo, ahora, ticketera, onActualizado, avisar }) {
       const actualizado = await accion();
       onActualizado(actualizado);
       if (actualizado.aviso) avisar(actualizado.aviso, "alerta");
-      else if (textoOk) avisar(textoOk);
+      else if (conRecibo && puedeMandarRecibo(actualizado)) {
+        avisar(textoOk, "ok", <MandarRecibo p={actualizado} onActualizado={onActualizado} avisar={avisar} />);
+      } else if (textoOk) avisar(textoOk);
       setConfirmando(false);
     } catch (e) {
       setError(e.message);
@@ -121,6 +125,7 @@ function TarjetaPedido({ p, nuevo, ahora, ticketera, onActualizado, avisar }) {
       )}
       <div className="flex justify-between items-center gap-2 flex-wrap">
         <Cobro p={p} />
+        <MandarRecibo p={p} onActualizado={onActualizado} avisar={avisar} />
         {/* Comer acá: si no lo encuentran en la cancha, lo llaman */}
         {p.modo === "comer_adentro" && p.telefono && (
           <a
@@ -162,7 +167,7 @@ function TarjetaPedido({ p, nuevo, ahora, ticketera, onActualizado, avisar }) {
             </Boton>
           )}
           {sinCobrar && p.estado !== "listo" && (
-            <Boton secundario disabled={ocupado} onClick={() => hacer(() => panel.cobrar(p.id), `${n} cobrado`)}>
+            <Boton secundario disabled={ocupado} onClick={() => hacer(() => panel.cobrar(p.id), `${n} cobrado`, true)}>
               Cobrar
             </Boton>
           )}
@@ -178,7 +183,7 @@ function TarjetaPedido({ p, nuevo, ahora, ticketera, onActualizado, avisar }) {
           )}
           {p.estado === "listo" &&
             (sinCobrar ? (
-              <Boton disabled={ocupado} onClick={() => hacer(() => panel.cobrarYEntregar(p.id), `${n} cobrado y entregado`)}>
+              <Boton disabled={ocupado} onClick={() => hacer(() => panel.cobrarYEntregar(p.id), `${n} cobrado y entregado`, true)}>
                 Cobrar {precio(p.total)} y entregar
               </Boton>
             ) : (
@@ -225,7 +230,7 @@ function Resumen({ datos, fallo }) {
 }
 
 // Lo que ya salió hoy: entregados y cancelados (?todos=true)
-function Terminados({ firma }) {
+function Terminados({ firma, avisar }) {
   const [abierto, setAbierto] = useState(false);
   const [lista, setLista] = useState(null);
   const [error, setError] = useState(null);
@@ -245,6 +250,9 @@ function Terminados({ firma }) {
       vivo = false;
     };
   }, [abierto, firma]);
+
+  // Al tocar Mandar recibo, la tilde aparece sin esperar a la próxima recarga
+  const reemplazar = (actualizado) => setLista((l) => l && l.map((x) => (x.id === actualizado.id ? actualizado : x)));
 
   return (
     <section className="px-4 md:px-6 pb-24">
@@ -275,6 +283,9 @@ function Terminados({ firma }) {
                       {`${p.nombre} ${p.apellido}`.trim() || "Sin nombre"} · {p.modo === "comer_adentro" ? p.ubicacion : NOMBRE_MODO[p.modo]}
                     </span>
                     <small className="text-tenue block truncate">{p.items.map((it) => `${it.cantidad}× ${it.nombre_producto}`).join(", ")}</small>
+                    {puedeMandarRecibo(p) && (
+                      <MandarRecibo p={p} onActualizado={reemplazar} avisar={avisar} chico className="mt-1.5" />
+                    )}
                   </span>
                   <span className="text-right">
                     <span className="block num font-semibold">{precio(p.total)}</span>
@@ -392,7 +403,7 @@ export default function Panel({ sesion }) {
         })}
       </main>
 
-      <Terminados firma={firma} />
+      <Terminados firma={firma} avisar={avisar} />
 
       <Avisos avisos={avisos} />
     </Marco>

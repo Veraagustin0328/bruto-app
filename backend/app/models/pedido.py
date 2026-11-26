@@ -129,6 +129,10 @@ class Pedido(Base):
     # Para el agente de impresión: cuándo salió la comanda. None = no se imprimió
     impreso_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
 
+    # Cuándo se tocó "Mandar recibo" en el panel (la última vez). Es que se abrió
+    # WhatsApp con el texto, NO que el mensaje haya llegado. None = nunca
+    recibo_enviado_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+
     created_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), server_default=func.now()
     )
