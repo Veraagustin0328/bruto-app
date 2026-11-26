@@ -31,6 +31,17 @@ Puertos: el **5432 y el 8000 los usa otro proyecto** (ecommerce) en esta compu. 
 Scripts útiles (en `backend`, con el venv activado):
 - `python -m scripts.seed` carga la carta de BRUTO y crea el admin (no duplica si ya está)
 - `python -m scripts.escuchar_panel` muestra en la terminal los pedidos en tiempo real
+- `python -m scripts.config_inicial` deja la config real de Renzo: take away -10%, turnos lunes a sábado de 20:00 a 00:30 (domingo cerrado), ticketera apagada, PedidosYa y Rappi apagadas sin link, veggie prendida a $0 y Cancha 1 a 12 prendidas. Se puede correr dos veces (no duplica; la segunda dice "No cambié nada"). Ojo: si Renzo ya cambió alguna de esas cosas desde el panel, la vuelve a dejar así
+
+### Deploy: dejar la config real (una vez, en el servidor)
+
+```powershell
+cd backend
+.\venv\Scripts\Activate.ps1
+alembic upgrade head                # primero la base al día
+python -m scripts.seed              # la carta y el admin (si todavía no están)
+python -m scripts.config_inicial    # la config real de Renzo
+```
 
 ## Reglas para trabajar en este repo
 
