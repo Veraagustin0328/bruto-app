@@ -755,3 +755,45 @@ Todo en la rama `cambios-renzo-3`. No hubo push, ni deploy, ni merge, y no se to
 - Ticketera: la deja apagada; no hace nada más (si estaba prendida, los pedidos no se tocan).
 - Los mensajes son sin flechas ni símbolos raros, para que la consola de Windows no se trabe si se redirige la salida.
 - Tests: `tests/test_t5_config_inicial.py` (11): lo deja todo bien, la segunda vez no cambia nada, no duplica apps con otro nombre, prende canchas apagadas y respeta las agregadas, sin carta no explota, la veggie cuesta lo mismo que sin veggie en un pedido de verdad, take away con 10% y el horario resultante (martes abierta hasta las 00:30, domingo cerrada).
+
+**4 · Chequeos (no hizo falta cambiar nada)**
+- **Domingo cerrado: anda.** Con turnos de lunes a sábado y el domingo vacío, el domingo la tienda está cerrada y no toma pedidos. La regla "sin turnos = abierta" ya miraba toda la semana (con un solo turno cargado en cualquier día, el resto cierra). Ojo con dos detalles: el domingo hasta las 00:30 sigue abierto (es la cola del turno del sábado), y el mensaje dice **"Abrimos mañana a las 20:00"**, no "el lunes": el domingo, el lunes es mañana (la regla de hoy/mañana/el jueves de la Tarea 4). No lo cambié porque no está roto; si Renzo prefiere "mañana lunes" es un cambio chico.
+- **Mostrador: ya lo ve la cantina.** La pestaña es para `admin` y `cantina` (`PANTALLAS` en `sesion.jsx`) y el `POST /api/panel/mostrador` acepta cantina y admin; la cocina no. El descuento queda con el usuario que lo hizo (`descuento_por`).
+- **Llamar: está.** En las tarjetas de comer acá hay un botón "📞 Llamar" (`tel:`) al lado del cobro. En take away no sale el botón, pero el teléfono con link sigue en la línea del nombre.
+- **Cobro en mostrador:** Efectivo (con "paga con" y el vuelto), QR MP, Tarjeta y Transferencia. Mercado Pago online no (422).
+- Dejé tests de todo esto en `tests/test_t5_chequeos.py` (17) para que no se rompa.
+
+## Tests
+
+- **Backend: 524 tests, pasan todos** (eran 477). Nuevos: `test_t5_ticketera.py` (19), `test_t5_config_inicial.py` (11) y `test_t5_chequeos.py` (17). Sigue el test de migraciones de cero con `alembic check`.
+- **Comanda (print-agent): 9, pasan.**
+- `npm run build` sin errores ni avisos.
+- **En el navegador** (Playwright en una carpeta temporal, uvicorn y Vite en 8011 y 5183 con una SQLite aparte, ya con `config_inicial` corrido): cocina a 1280×800 → cartel de activar sonido, se va al tocarlo, suena al entrar el pedido, vuelve a sonar a los 30 y 60 s, la comanda parpadea (2 s), al tocar EMPEZAR deja de sonar y de parpadear, sin internet sale la franja roja arriba y se va al volver, sin scroll de costado a 1024, 1280 y 1340. Panel de la cantina → sin ticketera no sale nada de impresión, al prenderla desde Configuración aparece Reimprimir sin recargar y al apagarla se va; Llamar en comer acá; pestaña Mostrador con los 4 métodos; switch en Configuración y nada se desborda a 390 px. Consola sin errores.
+
+## Migración nueva en tu base de Docker
+
+Una sola, `f4c2a8e6b1d3` (usar ticketera), sobre `e8b4f6a2c7d1`. **No la corrí en tu Postgres** (solo en SQLite, en los tests). En PowerShell:
+
+```powershell
+cd C:\Users\veraa\bruto-app
+git checkout cambios-renzo-3
+docker compose up -d
+cd backend
+.\venv\Scripts\Activate.ps1
+alembic current                       # tendría que decir e8b4f6a2c7d1
+alembic upgrade head
+python -m scripts.config_inicial      # opcional en tu compu: deja la config de Renzo
+uvicorn app.main:app --reload --port 8001
+```
+
+## Qué tenés que probar a mano
+
+1. La pantalla Cocina en la tablet de verdad: que pida tocar para el sonido, que suene fuerte con la cocina andando, el botón de pantalla completa y que no se apague (con https; por `http://IP` no hay wake lock).
+2. Cortarle el wifi a la tablet con un pedido entrando: que salga la franja roja en menos de ~35 s y que al volver suene el que entró.
+3. Correr `python -m scripts.config_inicial` dos veces y mirar Configuración.
+
+## Lo que hay que preguntarle a Renzo
+
+- Si el domingo prefiere "Abrimos mañana a las 20:00" (como está) o "el lunes".
+- La tablet que va a usar la cocina (marca/navegador), para probar ahí el sonido y la pantalla completa.
+- Los links de PedidosYa y Rappi cuando los tenga (quedan apagadas).

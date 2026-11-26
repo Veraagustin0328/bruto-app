@@ -14,7 +14,7 @@ Pago con Mercado Pago (Checkout Pro) o efectivo. Es para un solo local.
 
 - **Backend** (`backend/`): FastAPI + SQLAlchemy 2 + PostgreSQL 16 + Alembic. Ya está hecho y probado
 - **Frontend** (`frontend/`): React + Vite + Tailwind. Mobile first: la tienda se usa casi siempre desde el celu
-- **Agente de impresión** (`print-agent/`, a futuro): script Python que corre en la PC de la cantina e imprime las comandas con `python-escpos`
+- **Agente de impresión** (`print-agent/`, a futuro): script Python que corre en la PC de la cantina e imprime las comandas con `python-escpos`. **Por ahora no hay ticketera**: "Usar ticketera" (Configuración) está apagado y la cocina trabaja con la pantalla `/cocina` en una tablet
 
 ## Cómo levantar todo (Windows, PowerShell)
 
@@ -76,10 +76,11 @@ Estados de un pedido: `pendiente_pago` (MP sin confirmar, la cocina no lo ve) �
 - `GET /api/panel/resumen` → `pedidos`, `vendido`, `efectivo_a_cobrar`, `esperando_pago_mp`
 - `PATCH /api/panel/pedidos/{id}/estado` → `{"estado": "..."}`. La cocina solo puede pasar a `en_preparacion` y `listo`
 - `POST /api/panel/pedidos/{id}/cobrar` → marca cobrado un pedido en efectivo
-- `POST /api/panel/pedidos/{id}/reimprimir` → vacía `impreso_at` para que la ticketera lo saque de nuevo
+- `POST /api/panel/pedidos/{id}/reimprimir` → vacía `impreso_at` para que la ticketera lo saque de nuevo. Con la ticketera apagada da 400
+- `GET /api/panel/ajustes` → `{usar_ticketera}` (cantina, cocina y admin)
 - `WS /ws/panel?token=...` → recibe `pedido_nuevo` y `pedido_actualizado` con el pedido completo
 - `POST /api/panel/mostrador` → venta en la caja, con `descuento` opcional (`{tipo: monto|porcentaje, valor, motivo}`)
-- Configuración (admin): `PUT /api/config/turnos` (la semana entera), `POST/PATCH /api/config/ubicaciones`, `PUT /api/config/ubicaciones/orden`, `POST/PATCH/DELETE /api/config/delivery`, `PUT /api/config/delivery/orden`, `PATCH /api/config` (mensajes, pausa, `descuento_takeaway_pct`)
+- Configuración (admin): `PUT /api/config/turnos` (la semana entera), `POST/PATCH /api/config/ubicaciones`, `PUT /api/config/ubicaciones/orden`, `POST/PATCH/DELETE /api/config/delivery`, `PUT /api/config/delivery/orden`, `PATCH /api/config` (mensajes, pausa, `descuento_takeaway_pct`, `usar_ticketera`)
 
 Todas las rutas del panel van con `Authorization: Bearer <token>`. El token dura 12 hs.
 
@@ -96,7 +97,8 @@ Marca (del manual de marca):
 
 ## Pendiente con el cliente
 
-- Datos de la ticketera (marca, conexión, ancho de papel)
+- Ticketera: por ahora no hay. Si compran una: marca, conexión y ancho de papel
 - Nombres reales de las canchas (arrancan "Cancha 1" a "Cancha 12", se cambian en Configuración)
-- Horario real (turnos), precio de la opción veggie, links de PedidosYa y Rappi (están cargadas apagadas y sin link) y si quiere descuento para take away
+- Links de PedidosYa y Rappi (están cargadas apagadas y sin link)
+- Ya confirmado (está en `scripts/config_inicial.py`): take away -10%, lunes a sábado 20:00 a 00:30, domingo cerrado, veggie a $0
 - Cuenta de Mercado Pago de producción
