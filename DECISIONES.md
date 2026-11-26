@@ -838,3 +838,37 @@ Todo en la rama `cambios-renzo-4`. No hubo push, ni deploy, ni merge, y no se to
 **4 · Pantalla del cliente**
 - En `/pedido/:codigo`, abajo de "Efectivo · pagás al retirar/recibirlo", una línea chica en gris: "Cuando pagues, te mandamos el recibo por WhatsApp". Sale solo si es efectivo, no está cobrado y no está cancelado. Cuando la cantina lo cobra se va sola (llega por el WebSocket del pedido, probado).
 - Con Mercado Pago no sale: el cliente paga ahí mismo y ya ve su recibo en la pantalla.
+
+## Tests
+
+- **Backend: 566 tests, pasan todos** (eran 524). Nuevos: `test_t6_recibo.py` (19), `test_t6_recibo_enviado.py` (8) y `test_t6_mostrador_telefono.py` (15). Sigue el de migraciones de cero con `alembic check` (con la migración nueva).
+- Arreglado de paso: `test_la_veggie_sale_al_mismo_precio` fallaba según la hora a la que se corriera (ver sección 1).
+- **Comanda (print-agent): 9, pasan.**
+- `npm run build` sin errores ni avisos.
+- **En el navegador** (Playwright en una carpeta temporal, uvicorn y Vite en 8011 y 5183 con una SQLite aparte; el link de WhatsApp interceptado, no sale nada a internet): pedido take away en efectivo con 10% → el celu del cliente (390 px) muestra "Cuando pagues, te mandamos el recibo por WhatsApp"; en el panel no hay botón hasta cobrar; al tocar Cobrar el aviso trae **Mandar recibo**; al tocarlo se abre una pestaña con `https://wa.me/5492615550142?text=...` y el texto decodificado es **idéntico** al del backend (🔥, *negritas*, tildes, ñ, ¡, $, -$2.000, 🙌 y los saltos de línea); la tarjeta pasa a "✓ Reenviar recibo · hora"; en el celu del cliente la línea se va sola; entregado, aparece en "Entregados y cancelados de hoy" con su botón. Mostrador: teléfono "123" avisa y no deja cobrar, "0261 15 444 3322" cobra y abre `wa.me/5492614443322`; sin teléfono no hay botón. Panel y mostrador a 390 px sin scroll de costado. Consola sin errores.
+
+## Migración nueva en tu base de Docker
+
+Una sola, `b2e7d4a9c6f1` (recibo enviado), sobre `f4c2a8e6b1d3`. **No la corrí en tu Postgres** (solo en SQLite, en los tests). En PowerShell:
+
+```powershell
+cd C:\Users\veraa\bruto-app
+git checkout cambios-renzo-4
+docker compose up -d
+cd backend
+.\venv\Scripts\Activate.ps1
+alembic current                       # tendría que decir f4c2a8e6b1d3
+alembic upgrade head
+uvicorn app.main:app --reload --port 8001
+```
+
+## Qué tenés que probar a mano
+
+1. **Con tu celu de verdad:** hacé un pedido en efectivo con tu número, cobralo desde el panel y tocá Mandar recibo. En el celu tiene que abrir la app de WhatsApp (no la web) con el chat y el texto; mirá que los emojis y las negritas se vean bien y que el link al recibo abra.
+2. En la compu de la cantina con WhatsApp Web o Desktop: que la pestaña nueva no la bloquee el navegador (si la bloquea, WhatsApp se abre en la misma pestaña del panel y hay que volver con atrás).
+3. Ojo con `FRONTEND_URL` en el servidor: es el link que va en el recibo. Si queda `http://localhost:5173`, al cliente le llega un link que no anda.
+
+## Lo que hay que preguntarle a Renzo
+
+- Desde qué WhatsApp van a mandar los recibos (el celu de la cantina, la compu con WhatsApp Web). Con wa.me sale del que esté abierto ahí.
+- Si quiere otro texto de cierre o algo más en el recibo (dirección, Instagram).

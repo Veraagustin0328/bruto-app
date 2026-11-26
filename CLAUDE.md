@@ -1,4 +1,4 @@
-# BRUTO · sistema de pedidos
+﻿# BRUTO · sistema de pedidos
 
 App de pedidos para **BRUTO Food & Grill**, la cantina de un complejo de canchas de pádel en Mendoza. El cliente escanea un QR, pide desde el celu y elige:
 
@@ -9,6 +9,8 @@ App de pedidos para **BRUTO Food & Grill**, la cantina de un complejo de canchas
 Hay un solo QR para todo el complejo (`?donde=` ya no se usa). Take away puede tener un % de descuento (Configuración); el mostrador tiene descuento a mano
 
 Pago con Mercado Pago (Checkout Pro) o efectivo. Es para un solo local.
+
+No hay papel: el recibo le llega al cliente por WhatsApp. Por ahora es semi automático: en el panel la cantina toca **Mandar recibo** y se abre WhatsApp con el chat del cliente y el texto ya escrito (wa.me); solo aprieta enviar. Más adelante se pasa a la API de WhatsApp Business (el texto sale de la misma función, `app/services/recibo.py`)
 
 ## Stack
 
@@ -55,7 +57,7 @@ python -m scripts.config_inicial    # la config real de Renzo
 
 ## Backend: lo que ya existe
 
-Modelos en `backend/app/models/`: `Categoria`, `Producto`, `GrupoOpciones` (tipo `unica` o `multiple`, `obligatorio`, `max_selecciones`), `Opcion` (`precio_extra`, `cantidad_max` donde None = ilimitado), `Pedido` (con `subtotal`, descuento y `total`), `PedidoItem`, `PedidoItemOpcion`, `Usuario` (roles `admin`, `cantina`, `cocina`, `impresora`), `Cliente` (historial por teléfono, base para puntos), y de configuración: `Configuracion`, `Turno`, `Ubicacion`, `AppDelivery`.
+Modelos en `backend/app/models/`: `Categoria`, `Producto`, `GrupoOpciones` (tipo `unica` o `multiple`, `obligatorio`, `max_selecciones`), `Opcion` (`precio_extra`, `cantidad_max` donde None = ilimitado), `Pedido` (con `subtotal`, descuento, `total` y `recibo_enviado_at`: cuándo se tocó "Mandar recibo", no si llegó), `PedidoItem`, `PedidoItemOpcion`, `Usuario` (roles `admin`, `cantina`, `cocina`, `impresora`), `Cliente` (historial por teléfono, base para puntos; cuentan los pedidos pagados con teléfono, también los del mostrador), y de configuración: `Configuracion`, `Turno`, `Ubicacion`, `AppDelivery`.
 
 Estados de un pedido: `pendiente_pago` (MP sin confirmar, la cocina no lo ve) → `recibido` → `en_preparacion` → `listo` → `entregado`. También `cancelado`. La numeración (#001, #002...) se reinicia todos los días a las 6 AM, porque la cantina cierra pasada la medianoche.
 
@@ -79,7 +81,9 @@ Estados de un pedido: `pendiente_pago` (MP sin confirmar, la cocina no lo ve) �
 - `POST /api/panel/pedidos/{id}/reimprimir` → vacía `impreso_at` para que la ticketera lo saque de nuevo. Con la ticketera apagada da 400
 - `GET /api/panel/ajustes` → `{usar_ticketera}` (cantina, cocina y admin)
 - `WS /ws/panel?token=...` → recibe `pedido_nuevo` y `pedido_actualizado` con el pedido completo
-- `POST /api/panel/mostrador` → venta en la caja, con `descuento` opcional (`{tipo: monto|porcentaje, valor, motivo}`)
+- `GET /api/panel/pedidos/{id}/recibo-whatsapp` → `{texto, link_recibo, telefono, link_whatsapp}` (cantina y admin). El wa.me va a 549 + los 10 dígitos. 400 si no está pagado, está cancelado o no tiene teléfono. No cambia nada
+- `POST /api/panel/pedidos/{id}/recibo-enviado` → anota `recibo_enviado_at` (que se tocó el botón) y avisa `pedido_actualizado`
+- `POST /api/panel/mostrador` → venta en la caja, con `descuento` opcional (`{tipo: monto|porcentaje, valor, motivo}`) y `telefono` opcional (misma validación que la tienda; si viene, suma a `clientes` y se le puede mandar el recibo)
 - Configuración (admin): `PUT /api/config/turnos` (la semana entera), `POST/PATCH /api/config/ubicaciones`, `PUT /api/config/ubicaciones/orden`, `POST/PATCH/DELETE /api/config/delivery`, `PUT /api/config/delivery/orden`, `PATCH /api/config` (mensajes, pausa, `descuento_takeaway_pct`, `usar_ticketera`)
 
 Todas las rutas del panel van con `Authorization: Bearer <token>`. El token dura 12 hs.
@@ -102,3 +106,4 @@ Marca (del manual de marca):
 - Links de PedidosYa y Rappi (están cargadas apagadas y sin link)
 - Ya confirmado (está en `scripts/config_inicial.py`): take away -10%, lunes a sábado 20:00 a 00:30, domingo cerrado, veggie a $0
 - Cuenta de Mercado Pago de producción
+- WhatsApp: con qué celular manda los recibos la cantina (hoy, con wa.me, sale del WhatsApp que esté abierto en ese celu o compu). Más adelante, el número para la API de WhatsApp Business
