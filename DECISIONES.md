@@ -834,3 +834,7 @@ Todo en la rama `cambios-renzo-4`. No hubo push, ni deploy, ni merge, y no se to
 - Front: campo **Teléfono (opcional, para mandarle el recibo por WhatsApp)** abajo del nombre; queda guardado en el ticket en curso como el resto. Al cobrar, el cartel verde de la última venta trae **Mandar recibo** (y pasa a "✓ Reenviar recibo · hora" al tocarlo). En la tarjeta del panel, la venta de mostrador con teléfono lo muestra abajo del nombre.
 - En la pantalla del cliente (`Recibo.jsx`), un pedido de mostrador decía "Take away"; ahora dice "Mostrador" (antes nunca le llegaba el link a nadie).
 - Tests: `tests/test_t6_mostrador_telefono.py`.
+
+**4 · Pantalla del cliente**
+- En `/pedido/:codigo`, abajo de "Efectivo · pagás al retirar/recibirlo", una línea chica en gris: "Cuando pagues, te mandamos el recibo por WhatsApp". Sale solo si es efectivo, no está cobrado y no está cancelado. Cuando la cantina lo cobra se va sola (llega por el WebSocket del pedido, probado).
+- Con Mercado Pago no sale: el cliente paga ahí mismo y ya ve su recibo en la pantalla.

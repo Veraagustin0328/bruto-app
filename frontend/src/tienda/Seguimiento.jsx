@@ -94,10 +94,15 @@ function Pago({ pedido }) {
   if (pagado) texto = mp ? "✓ Pagado con Mercado Pago" : `✓ Pagado · ${NOMBRE_METODO[pedido.metodo_pago] || "efectivo"}`;
   else if (mp) texto = "Pago pendiente";
   else texto = pedido.modo !== "comer_adentro" ? "Efectivo · pagás al retirar" : "Efectivo · pagás al recibirlo";
+  // Efectivo sin cobrar: le avisamos que el recibo le llega al WhatsApp cuando pague
+  const avisoRecibo = pedido.metodo_pago === "efectivo" && !pagado && pedido.estado !== "cancelado";
   return (
-    <div className="flex justify-between text-sm px-0.5 num">
-      <span className={pagado ? "text-ok font-semibold" : "text-alerta font-semibold"}>{texto}</span>
-      <b>{precio(pedido.total)}</b>
+    <div className="grid gap-0.5 px-0.5">
+      <div className="flex justify-between text-sm num">
+        <span className={pagado ? "text-ok font-semibold" : "text-alerta font-semibold"}>{texto}</span>
+        <b>{precio(pedido.total)}</b>
+      </div>
+      {avisoRecibo && <p className="text-tenue text-xs">Cuando pagues, te mandamos el recibo por WhatsApp</p>}
     </div>
   );
 }
