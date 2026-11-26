@@ -10,6 +10,12 @@ from tests.conftest import crear_usuario, hacer_pedido, headers, id_de
 from tests.test_ws import ws_panel
 
 
+@pytest.fixture(autouse=True)
+def _ticketera_prendida(con_ticketera):
+    # Todo este archivo es con la ticketera prendida (lo de apagada, en test_t5_ticketera.py)
+    pass
+
+
 @pytest.fixture
 def impresora(db):
     return crear_usuario(db, Rol.impresora)

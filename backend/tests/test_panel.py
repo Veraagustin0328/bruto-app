@@ -114,7 +114,7 @@ def test_no_se_cobra_un_cancelado(client, cantina, pedido):
 # ---------- reimprimir ----------
 
 
-def test_reimprimir_vacia_impreso_at(client, db, cantina, pedido):
+def test_reimprimir_vacia_impreso_at(client, db, cantina, pedido, con_ticketera):
     db.get(Pedido, pedido).impreso_at = datetime.now(timezone.utc)
     db.commit()
     r = client.post(f"/api/panel/pedidos/{pedido}/reimprimir", headers=headers(cantina))
@@ -122,7 +122,7 @@ def test_reimprimir_vacia_impreso_at(client, db, cantina, pedido):
     assert r.json()["impreso_at"] is None
 
 
-def test_no_se_reimprime_un_pendiente_pago(client, db, cantina, carta):
+def test_no_se_reimprime_un_pendiente_pago(client, db, cantina, carta, con_ticketera):
     p = hacer_pedido(client, db, metodo_pago="mercadopago")
     r = client.post(f"/api/panel/pedidos/{id_de(db, p['codigo'])}/reimprimir", headers=headers(cantina))
     assert r.status_code == 400

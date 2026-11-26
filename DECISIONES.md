@@ -718,3 +718,19 @@ El front de esta rama necesita el backend de esta rama (cambiaron `ubicacion_id`
 - El horario real con sus turnos.
 - Si el recibo tiene que decir algo más (CUIT, dirección) o así está bien como "comprobante no fiscal".
 - Si le sirve la idea de puntos (1 cada $1.000, canje a los 500) para la próxima.
+
+# Tarea 5 (arrancamos sin ticketera + datos reales de Renzo)
+
+Todo en la rama `cambios-renzo-3`. No hubo push, ni deploy, ni merge, y no se tocó el `.env` ni tu base de Docker. Un commit por sección.
+
+## Decisiones que tomé yo
+
+**1 · Interruptor "Usar ticketera"**
+- `configuracion.usar_ticketera` (bool, arranca **apagado**; migración `f4c2a8e6b1d3`). Se cambia con el `PATCH /api/config` de siempre (solo admin) y avisa `config_actualizada`.
+- La cantina no puede leer `GET /api/config` (es del admin), así que sumé `GET /api/panel/ajustes` → `{usar_ticketera}` para cantina, cocina y admin. El panel lo vuelve a pedir cada vez que llega `config_actualizada`, así si Renzo lo prende se ve al toque.
+- Apagada: `POST /api/panel/pedidos/{id}/reimprimir` da 400 "La ticketera está apagada. Se prende en Configuración" (y no toca el pedido). `GET /api/impresion/pendientes` devuelve `[]`. El `/ws/impresion` acepta la conexión igual (el agente no se cae ni reintenta en loop), pero no le llega ningún `imprimir`. `POST /api/impresion/pedidos/{id}/impreso` sigue andando (por si el agente justo imprimió algo antes de que la apaguen).
+- **Al prenderla** (de apagada a prendida), los pedidos de la jornada que ya están en la cocina (recibido o en preparación) sin comanda quedan marcados como impresos. Si no, al prenderla en medio del turno saldrían todas las comandas viejas de golpe. Si falta alguna, está Reimprimir. Prenderla cuando ya estaba prendida no hace nada.
+- Panel: con la ticketera apagada no sale "🖨 comanda sin imprimir" ni el botón Reimprimir. Mientras carga, se asume apagada (es lo normal ahora).
+- Configuración: tarjeta "Ticketera" con el switch y el texto "Prendelo solo si hay una ticketera conectada en la cocina".
+- El agente de impresión no se tocó (con `[]` y sin mensajes no hace nada). En su README sumé que hay que prender el switch.
+- Tests: `tests/test_t5_ticketera.py` (las dos situaciones y la migración). Los tests viejos de la ticketera ahora la prenden con el fixture `con_ticketera`.

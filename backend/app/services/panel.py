@@ -6,6 +6,7 @@ from sqlalchemy.orm import Session, selectinload
 
 from app.models import EstadoPago, EstadoPedido, MetodoPago, Pedido, PedidoItem, Rol, Usuario
 from app.services import clientes
+from app.services import config as config_srv
 from app.services.pedidos import PedidoInvalido, inicio_jornada
 
 E = EstadoPedido
@@ -161,6 +162,8 @@ def cobrar_y_entregar(db: Session, pedido: Pedido, usuario: Usuario) -> Pedido:
 def pedir_reimpresion(db: Session, pedido: Pedido) -> Pedido:
     # El agente de la ticketera imprime todo lo que tenga impreso_at vacío,
     # así que para reimprimir alcanza con vaciarlo
+    if not config_srv.ticketera_prendida(db):
+        raise PedidoInvalido("La ticketera está apagada. Se prende en Configuración")
     if pedido.estado in (E.pendiente_pago, E.cancelado):
         raise PedidoInvalido("Este pedido no tiene comanda para imprimir")
     pedido.impreso_at = None
@@ -168,16 +171,30 @@ def pedir_reimpresion(db: Session, pedido: Pedido) -> Pedido:
     return buscar(db, pedido.id)
 
 
+def _sin_imprimir():
+    # De la jornada, en cocina y sin impreso_at
+    return (
+        Pedido.created_at >= inicio_jornada(),
+        Pedido.estado.in_([E.recibido, E.en_preparacion]),
+        Pedido.impreso_at.is_(None),
+    )
+
+
+def dar_por_impresos(db: Session):
+    # Al prender la ticketera: lo que ya estaba en la cocina no sale (no hace commit)
+    ahora = datetime.now(timezone.utc)
+    for p in db.scalars(select(Pedido).where(*_sin_imprimir())):
+        p.impreso_at = ahora
+
+
 def pendientes_de_imprimir(db: Session) -> list[Pedido]:
-    # Lo que la ticketera todavía no sacó: de la jornada, en cocina y sin impreso_at
+    # Lo que la ticketera todavía no sacó. Con la ticketera apagada, nada
+    if not config_srv.ticketera_prendida(db):
+        return []
     return list(
         db.scalars(
             select(Pedido)
-            .where(
-                Pedido.created_at >= inicio_jornada(),
-                Pedido.estado.in_([E.recibido, E.en_preparacion]),
-                Pedido.impreso_at.is_(None),
-            )
+            .where(*_sin_imprimir())
             .options(_con_items())
             .order_by(Pedido.numero)
         )

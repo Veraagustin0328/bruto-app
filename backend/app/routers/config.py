@@ -24,6 +24,7 @@ from app.schemas.config import (
     UbicacionNueva,
 )
 from app.services import config as srv
+from app.services import panel as panel_srv
 from app.ws import avisar_config
 
 router = APIRouter(prefix="/api/config", tags=["Configuración"])
@@ -56,11 +57,16 @@ def editar_config(
     db: Session = Depends(get_db), _: Usuario = Depends(solo_admin),
 ):
     config = srv.obtener_config(db)
+    prende_ticketera = cambios.usar_ticketera is True and not config.usar_ticketera
     for campo in cambios.model_fields_set:
         valor = getattr(cambios, campo)
         if valor is None:  # null = no tocar
             continue
         setattr(config, campo, valor.strip() if isinstance(valor, str) else valor)
+    if prende_ticketera:
+        # Lo que ya está en la cocina se vio en la pantalla: no quiero que salgan
+        # todas las comandas viejas de golpe. Si falta alguna, está Reimprimir
+        panel_srv.dar_por_impresos(db)
     db.commit()
     avisos.add_task(avisar_config)
     return armar(db)

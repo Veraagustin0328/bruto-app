@@ -42,6 +42,11 @@ class PedidoConAviso(PedidoPanelOut):
     aviso: str | None = None
 
 
+class AjustesPanel(BaseModel):
+    # Lo de Configuración que necesita saber la cantina para armar el panel
+    usar_ticketera: bool
+
+
 class CambioEstado(BaseModel):
     estado: EstadoPedido
 

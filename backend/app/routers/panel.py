@@ -8,9 +8,10 @@ from app.deps import requiere_rol
 from app.models import EstadoPedido, Pedido, Rol, Usuario
 from app.routers.tienda import leer_clave
 from app.schemas.caja import CajaDia, CajaHistorial
-from app.schemas.panel import CambioEstado, PedidoConAviso, PedidoPanelOut, ResumenDia
+from app.schemas.panel import AjustesPanel, CambioEstado, PedidoConAviso, PedidoPanelOut, ResumenDia
 from app.schemas.pedido import PedidoMostrador
 from app.services import caja as caja_srv
+from app.services import config as config_srv
 from app.services import panel as srv
 from app.services.pedidos import PedidoInvalido, crear_o_repetir
 from app.ws import avisar_impresora, avisar_pedido
@@ -34,6 +35,13 @@ def a_400(e: PedidoInvalido):
     # SinPermiso es un PedidoInvalido pero va como 403
     codigo = status.HTTP_403_FORBIDDEN if isinstance(e, srv.SinPermiso) else status.HTTP_400_BAD_REQUEST
     return HTTPException(status_code=codigo, detail=str(e))
+
+
+@router.get("/ajustes", response_model=AjustesPanel)
+def ajustes(db: Session = Depends(get_db), _: Usuario = Depends(cantina_o_cocina)):
+    # Si hay ticketera (para mostrar o no "comanda sin imprimir" y Reimprimir).
+    # Configuración entera es solo del admin; esto lo ve también la cantina
+    return {"usar_ticketera": config_srv.ticketera_prendida(db)}
 
 
 @router.get("/pedidos", response_model=list[PedidoPanelOut])

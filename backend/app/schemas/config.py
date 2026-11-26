@@ -227,6 +227,7 @@ class ConfigOut(BaseModel):
     mensaje_cerrado: str
     mensaje_pausado: str
     descuento_takeaway_pct: int
+    usar_ticketera: bool
     apps_delivery: list[AppDeliveryOut] = []
     turnos: list[TurnoOut] = []
     ubicaciones: list[UbicacionOut] = []  # todas, prendidas y apagadas
@@ -237,6 +238,7 @@ class ConfigCambios(BaseModel):
     mensaje_cerrado: str | None = Field(default=None, min_length=3, max_length=300)
     mensaje_pausado: str | None = Field(default=None, min_length=3, max_length=300)
     descuento_takeaway_pct: int | None = Field(default=None, ge=0, le=50)
+    usar_ticketera: bool | None = None
 
 
 class ProximaApertura(BaseModel):

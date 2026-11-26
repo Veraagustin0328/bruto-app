@@ -25,6 +25,10 @@ class Configuracion(Base):
     # Cada pedido guarda el % que usó, así cambiarlo no toca los viejos
     descuento_takeaway_pct: Mapped[int] = mapped_column(Integer, default=0)
 
+    # Hay ticketera en la cocina. Apagada (lo normal por ahora) la cocina trabaja
+    # con la pantalla /cocina: no se mandan comandas ni se muestra nada de impresión
+    usar_ticketera: Mapped[bool] = mapped_column(Boolean, default=False)
+
 
 class Turno(Base):
     # Un día puede tener 0, 1 o más turnos (martes 12:00 a 16:00 y 20:00 a 00:30).

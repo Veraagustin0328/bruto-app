@@ -7,7 +7,7 @@ import Marco from "./Marco";
 import Pausa from "./Pausa";
 import useEventosPanel from "./useEventosPanel";
 
-// Configuración (solo admin): pausa, horario de cada día, mensajes, canchas y apps de delivery
+// Configuración (solo admin): pausa, horario de cada día, ticketera, mensajes, canchas y apps de delivery
 
 const DIAS = ["Lunes", "Martes", "Miércoles", "Jueves", "Viernes", "Sábado", "Domingo"];
 
@@ -607,6 +607,46 @@ function AppsDelivery({ inicial, onGuardado, avisar }) {
   );
 }
 
+// Hay ticketera en la cocina o no. Apagada, del panel desaparece todo lo de imprimir
+function Ticketera({ prendida, onCambiar }) {
+  const [ocupado, setOcupado] = useState(false);
+  const [error, setError] = useState(null);
+
+  async function cambiar(valor) {
+    setOcupado(true);
+    setError(null);
+    try {
+      await onCambiar(valor);
+    } catch (e) {
+      setError(e.message);
+    } finally {
+      setOcupado(false);
+    }
+  }
+
+  return (
+    <div className="grid gap-2">
+      <div className="flex items-center justify-between gap-3 rounded-xl bg-negro border border-gris p-3">
+        <span className="min-w-0">
+          <b className="block font-semibold text-sm">Usar ticketera</b>
+          <span className="text-tenue text-[12.5px]">Prendelo solo si hay una ticketera conectada en la cocina</span>
+        </span>
+        <Interruptor prendido={prendida} disabled={ocupado} onCambiar={cambiar} etiqueta={`Usar ticketera: ${prendida ? "prendido" : "apagado"}`} />
+      </div>
+      <p className="text-tenue text-[12.5px]">
+        {prendida
+          ? "Las comandas salen por la ticketera y en Pedidos aparece el botón Reimprimir."
+          : "La cocina se entera de los pedidos solo por la pantalla Cocina. Dejala abierta en la tablet."}
+      </p>
+      {error && (
+        <p role="alert" className="text-naranja text-[13px]">
+          {error}
+        </p>
+      )}
+    </div>
+  );
+}
+
 export default function Configuracion({ sesion }) {
   const [datos, setDatos] = useState(null);
   const [error, setError] = useState(null);
@@ -663,6 +703,21 @@ export default function Configuracion({ sesion }) {
                   setDatos(await api.editar({ descuento_takeaway_pct: pct }));
                   setVersion((v) => v + 1);
                   avisar(pct ? `Take away con ${pct}% de descuento` : "Take away sin descuento");
+                }}
+              />
+            )}
+          </Tarjeta>
+
+          <Tarjeta titulo="Ticketera">
+            {!datos ? (
+              <Esqueleto alto="h-16" />
+            ) : (
+              <Ticketera
+                prendida={datos.usar_ticketera}
+                onCambiar={async (valor) => {
+                  setDatos(await api.editar({ usar_ticketera: valor }));
+                  setVersion((v) => v + 1);
+                  avisar(valor ? "Ticketera prendida: las comandas nuevas salen impresas" : "Ticketera apagada: la cocina trabaja con la pantalla");
                 }}
               />
             )}

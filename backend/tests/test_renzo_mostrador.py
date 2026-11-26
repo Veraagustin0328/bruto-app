@@ -158,7 +158,7 @@ def test_la_tienda_no_acepta_lo_del_mostrador(client, db, carta, cambios):
 # ---------- llega a la cocina y a la ticketera ----------
 
 
-def test_avisa_al_panel_y_a_la_ticketera(client, db, carta, cantina, cocina):
+def test_avisa_al_panel_y_a_la_ticketera(client, db, carta, cantina, cocina, con_ticketera):
     impresora = crear_usuario(db, Rol.impresora)
     with ws_panel(client, cocina) as panel, ws_impresion(client, impresora) as tick:
         p = vender(client, cantina, db, nombre="Lucas").json()
@@ -169,7 +169,7 @@ def test_avisa_al_panel_y_a_la_ticketera(client, db, carta, cantina, cocina):
         assert msj["evento"] == "imprimir" and msj["pedido"]["id"] == p["id"]
 
 
-def test_la_cocina_lo_ve_y_sale_en_la_ticketera(client, db, carta, cantina, cocina):
+def test_la_cocina_lo_ve_y_sale_en_la_ticketera(client, db, carta, cantina, cocina, con_ticketera):
     p = vender(client, cantina, db).json()
     lista = client.get("/api/panel/pedidos", headers=headers(cocina)).json()
     assert [x["id"] for x in lista] == [p["id"]]

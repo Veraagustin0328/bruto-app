@@ -3,7 +3,8 @@ Tiempo real con WebSockets.
 
 Hay tres tipos de "salas":
 - "panel": la cantina, la cocina y el admin. Reciben todos los pedidos.
-- "impresion": el agente de la ticketera. Recibe lo que hay que imprimir.
+- "impresion": el agente de la ticketera. Recibe lo que hay que imprimir
+  (solo si "Usar ticketera" está prendido en Configuración; si no, se conecta y no le llega nada).
 - "pedido:<codigo>": el celu del cliente. Recibe solo su pedido.
 
 Ojo: las conexiones viven en la memoria de este proceso. Con un solo
@@ -21,6 +22,7 @@ from app.models import EstadoPedido, Pedido, PedidoItem, Rol, Usuario
 from app.schemas.panel import PedidoPanelOut
 from app.schemas.pedido import PedidoOut
 from app.security import leer_token
+from app.services.config import ticketera_prendida
 
 router = APIRouter()
 
@@ -144,12 +146,13 @@ async def avisar_pedido(pedido_id: int, evento: str):
         para_cliente = PedidoOut.model_validate(pedido).model_dump(mode="json")
         codigo = pedido.codigo
         sin_pagar = pedido.estado == EstadoPedido.pendiente_pago
+        con_ticketera = ticketera_prendida(db)
 
     # Un pedido de MP sin pagar todavía no existe para la cantina ni la cocina
     if not sin_pagar:
         await salas.mandar("panel", {"evento": evento, "pedido": para_panel})
-        # Pedido que recién entra a la cocina: que salga la comanda
-        if evento == "pedido_nuevo":
+        # Pedido que recién entra a la cocina: que salga la comanda (si hay ticketera)
+        if evento == "pedido_nuevo" and con_ticketera:
             await salas.mandar("impresion", {"evento": "imprimir", "pedido": para_panel})
     await salas.mandar(f"pedido:{codigo}", {"evento": "pedido_actualizado", "pedido": para_cliente})
 
@@ -157,6 +160,8 @@ async def avisar_pedido(pedido_id: int, evento: str):
 async def avisar_impresora(pedido_id: int):
     # Para "reimprimir": le manda el pedido al agente de la ticketera
     with SessionLocal() as db:
+        if not ticketera_prendida(db):
+            return
         pedido = db.scalar(
             select(Pedido)
             .where(Pedido.id == pedido_id)

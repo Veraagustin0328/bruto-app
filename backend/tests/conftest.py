@@ -155,6 +155,15 @@ def mp(monkeypatch):
     return falso
 
 
+@pytest.fixture
+def con_ticketera(db):
+    # "Usar ticketera" prendido (arranca apagado)
+    from app.services.config import obtener_config
+
+    obtener_config(db).usar_ticketera = True
+    db.commit()
+
+
 def ubicacion_id(db, nombre) -> int:
     from app.models import Ubicacion
 

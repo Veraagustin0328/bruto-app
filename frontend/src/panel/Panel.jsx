@@ -34,7 +34,7 @@ function Cobro({ p }) {
   return <span className="text-[12px] font-semibold px-2 py-1 rounded-md bg-alerta/15 text-alerta num">Cobrar · {precio(p.total)}</span>;
 }
 
-function TarjetaPedido({ p, nuevo, ahora, onActualizado, avisar }) {
+function TarjetaPedido({ p, nuevo, ahora, ticketera, onActualizado, avisar }) {
   const [ocupado, setOcupado] = useState(false);
   const [confirmando, setConfirmando] = useState(false);
   const [error, setError] = useState(null);
@@ -80,7 +80,7 @@ function TarjetaPedido({ p, nuevo, ahora, onActualizado, avisar }) {
         <span className={`text-[10.5px] font-bold tracking-wider uppercase px-2 py-1 rounded ${CLASE_MODO[p.modo] || "border border-texto"}`}>
           {NOMBRE_MODO[p.modo] || p.modo}
         </span>
-        {!p.impreso_at && p.estado !== "listo" && <span className="text-[11px] text-tenue">🖨 comanda sin imprimir</span>}
+        {ticketera && !p.impreso_at && p.estado !== "listo" && <span className="text-[11px] text-tenue">🖨 comanda sin imprimir</span>}
       </div>
       {p.modo === "comer_adentro" && (
         <div className="font-display text-[26px] tracking-wide leading-[1.05] break-words">{p.ubicacion}</div>
@@ -156,7 +156,7 @@ function TarjetaPedido({ p, nuevo, ahora, onActualizado, avisar }) {
           <Boton peligro disabled={ocupado} onClick={() => setConfirmando(true)} aria-label={`Cancelar el ${n}`}>
             Cancelar
           </Boton>
-          {p.estado !== "listo" && (
+          {ticketera && p.estado !== "listo" && (
             <Boton secundario disabled={ocupado} onClick={() => hacer(() => panel.reimprimir(p.id), `${n}: la comanda sale de nuevo`)} title="Reimprimir la comanda">
               🖨 Reimprimir
             </Boton>
@@ -311,6 +311,19 @@ export default function Panel({ sesion }) {
   }, []);
 
   const [versionConfig, setVersionConfig] = useState(0);
+  // Si hay ticketera. Mientras no sé, nada de impresión (lo normal es que no haya)
+  const [ticketera, setTicketera] = useState(false);
+  useEffect(() => {
+    let vivo = true;
+    panel
+      .ajustes()
+      .then((a) => vivo && setTicketera(a.usar_ticketera))
+      .catch(() => {});
+    return () => {
+      vivo = false;
+    };
+  }, [versionConfig]);
+
   const { lista, cargando, recargando, error, conectado, recargar, actualizar, destacados } = usePedidosEnVivo(sesion.token, ACTIVOS, {
     onNuevo: sonar,
     onEvento: (m) => m.evento === "config_actualizada" && setVersionConfig((v) => v + 1),
@@ -371,7 +384,7 @@ export default function Panel({ sesion }) {
                 <p className="text-tenue text-sm px-1 py-6 text-center border border-dashed border-gris rounded-2xl">Nada por acá</p>
               ) : (
                 pedidos.map((p) => (
-                  <TarjetaPedido key={p.id} p={p} nuevo={destacados.has(p.id)} ahora={ahora} onActualizado={actualizar} avisar={avisar} />
+                  <TarjetaPedido key={p.id} p={p} nuevo={destacados.has(p.id)} ahora={ahora} ticketera={ticketera} onActualizado={actualizar} avisar={avisar} />
                 ))
               )}
             </section>

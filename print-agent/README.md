@@ -4,6 +4,7 @@ Corre en la PC de la cantina e imprime las comandas solo. Por ahora la "impresor
 
 ## Cómo levantarlo (PowerShell)
 
+0. Prender **Usar ticketera** en Configuración (arranca apagado). Con eso apagado el agente se conecta igual, pero no le llega ninguna comanda.
 1. Crear un usuario de rol `impresora` (lo hace el admin en http://localhost:8001/docs con `POST /api/auth/usuarios`).
 2. Configurarlo:
 

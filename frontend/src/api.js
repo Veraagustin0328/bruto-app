@@ -193,6 +193,8 @@ export const panel = {
     pedir(`/api/panel/pedidos/${id}/cobrar-y-entregar`, { metodo: "POST", conToken: true }),
   reimprimir: (id) =>
     pedir(`/api/panel/pedidos/${id}/reimprimir`, { metodo: "POST", conToken: true }),
+  // Lo de Configuración que necesita el panel (si hay ticketera)
+  ajustes: () => pedir("/api/panel/ajustes", { conToken: true }),
   // Venta en la caja. clave: una por ticket, así un reintento con mal wifi no la carga dos veces
   mostrador: (venta, clave) =>
     pedir("/api/panel/mostrador", {

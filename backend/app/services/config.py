@@ -26,6 +26,10 @@ def obtener_config(db: Session) -> Configuracion:
     return config
 
 
+def ticketera_prendida(db: Session) -> bool:
+    return obtener_config(db).usar_ticketera
+
+
 def turnos(db: Session) -> list[Turno]:
     return list(db.scalars(select(Turno).order_by(Turno.dia_semana, Turno.abre)))
 
