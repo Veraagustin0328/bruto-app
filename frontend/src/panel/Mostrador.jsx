@@ -5,9 +5,11 @@ import { CLAVES, sesion } from "../lib/almacen";
 import { leerPrecio, numeroPedido, precio, textoOpciones } from "../lib/formato";
 import { aleatoria } from "../lib/llave";
 import { NOMBRE_METODO } from "../lib/pedido";
+import { ERROR_TELEFONO, normalizarTelefono } from "../lib/telefono";
 import HojaProducto from "../tienda/HojaProducto";
 import { claveDe, repasarConCarta } from "../tienda/carrito";
 import { AvisoConexion, Avisos, EnVivo, useAvisos } from "./comunes";
+import MandarRecibo from "./MandarRecibo";
 import Marco from "./Marco";
 import useEventosPanel from "./useEventosPanel";
 
@@ -18,7 +20,7 @@ import useEventosPanel from "./useEventosPanel";
 
 const METODOS = ["efectivo", "qr", "tarjeta", "transferencia"];
 const MAX_CANTIDAD = 20; // lo que acepta el backend por item
-const VACIO = { items: [], nombre: "", metodo: "efectivo", pagaCon: "", desc: null };
+const VACIO = { items: [], nombre: "", telefono: "", metodo: "efectivo", pagaCon: "", desc: null };
 // desc (el descuento a mano): null o { tipo: "monto" | "porcentaje", valor: "2000", motivo: "" }
 
 // El ticket en curso queda en la pestaña: si se recarga la página no se pierde
@@ -177,8 +179,9 @@ function Descuento({ desc, error, onCambiar }) {
   );
 }
 
-// Lo último que se cobró: número, y el vuelto bien grande si fue en efectivo
-function UltimaVenta({ venta, onCerrar }) {
+// Lo último que se cobró: número, y el vuelto bien grande si fue en efectivo.
+// Si dejaron el teléfono, el botón para mandarle el recibo por WhatsApp
+function UltimaVenta({ venta, onCerrar, onActualizado, avisar }) {
   return (
     <div role="status" className="mx-4 mt-3 rounded-xl bg-ok/15 border border-ok/40 p-3 grid gap-1">
       <div className="flex items-start justify-between gap-2">
@@ -201,6 +204,11 @@ function UltimaVenta({ venta, onCerrar }) {
           Vuelto <span className="text-ok">{precio(venta.vuelto)}</span>
         </p>
       )}
+      {venta.pedido?.telefono && (
+        <div className="pt-1">
+          <MandarRecibo p={venta.pedido} onActualizado={onActualizado} avisar={avisar} />
+        </div>
+      )}
     </div>
   );
 }
@@ -215,11 +223,11 @@ export default function Mostrador({ sesion: sesionPanel }) {
   const [ultima, setUltima] = useState(null);
   const enviandoRef = useRef(false); // dos toques rápidos no cobran dos veces
   const { avisos, avisar } = useAvisos();
-  const { items, nombre, metodo, pagaCon, desc } = ticket;
+  const { items, nombre, telefono, metodo, pagaCon, desc } = ticket;
 
   useEffect(() => {
-    sesion.guardar(CLAVES.ticketMostrador, items.length || nombre ? ticket : null);
-  }, [ticket, items.length, nombre]);
+    sesion.guardar(CLAVES.ticketMostrador, items.length || nombre || telefono ? ticket : null);
+  }, [ticket, items.length, nombre, telefono]);
 
   const cambiar = (cambios) => setTicket((t) => ({ ...t, ...cambios }));
   const cerrarHoja = useCallback(() => setAbierto(null), []);
@@ -285,7 +293,9 @@ export default function Mostrador({ sesion: sesionPanel }) {
   const vuelto = Number.isNaN(pagaConNum) ? null : pagaConNum - total;
   const falta = vuelto !== null && vuelto < 0;
   const pagaConMal = metodo === "efectivo" && pagaCon.trim() !== "" && Number.isNaN(pagaConNum);
-  const puedeCobrar = items.length > 0 && !conProblema && !falta && !pagaConMal && !errorDescuento && !enviando;
+  // Teléfono opcional; si escribieron algo, tiene que ser un teléfono (lo mismo que la tienda)
+  const telefonoMal = telefono.trim() !== "" && !normalizarTelefono(telefono);
+  const puedeCobrar = items.length > 0 && !conProblema && !falta && !pagaConMal && !errorDescuento && !telefonoMal && !enviando;
 
   async function cobrar() {
     if (enviandoRef.current || !puedeCobrar) return;
@@ -299,6 +309,7 @@ export default function Mostrador({ sesion: sesionPanel }) {
       nombre: nombre.trim() || null,
       metodo_pago: metodo,
     };
+    if (telefono.trim()) venta.telefono = telefono.trim();
     if (desc && descuento > 0) {
       venta.descuento = { tipo: desc.tipo, valor: leerPrecio(desc.valor), motivo: (desc.motivo || "").trim() || null };
     }
@@ -325,6 +336,7 @@ export default function Mostrador({ sesion: sesionPanel }) {
         descuento: Number(pedido.descuento_monto || 0),
         vuelto: vueltoReal !== null && vueltoReal >= 0 ? vueltoReal : null,
         distinto: Math.round(Number(pedido.total)) !== Math.round(total),
+        pedido, // para Mandar recibo
       });
       setTicket(VACIO);
       avisar(`${numeroPedido(pedido.numero)} cargado y a la cocina`);
@@ -407,7 +419,14 @@ export default function Mostrador({ sesion: sesionPanel }) {
             )}
           </div>
 
-          {ultima && <UltimaVenta venta={ultima} onCerrar={() => setUltima(null)} />}
+          {ultima && (
+            <UltimaVenta
+              venta={ultima}
+              onCerrar={() => setUltima(null)}
+              onActualizado={(pedido) => setUltima((u) => (u && u.pedido?.id === pedido.id ? { ...u, pedido } : u))}
+              avisar={avisar}
+            />
+          )}
 
           <div className="lg:flex-1 lg:overflow-y-auto lg:min-h-0 px-4">
             {items.length === 0 ? (
@@ -435,6 +454,30 @@ export default function Mostrador({ sesion: sesionPanel }) {
                 value={nombre}
                 onChange={(e) => cambiar({ nombre: e.target.value })}
               />
+            </div>
+
+            <div className="grid gap-1">
+              <label htmlFor="mostrador-telefono" className="text-xs text-tenue font-medium">
+                Teléfono <span className="font-normal">(opcional, para mandarle el recibo por WhatsApp)</span>
+              </label>
+              <input
+                id="mostrador-telefono"
+                type="tel"
+                inputMode="tel"
+                className={`${claseInput} py-2 num`}
+                maxLength={25}
+                autoComplete="off"
+                placeholder="261 555 0142"
+                value={telefono}
+                aria-invalid={telefonoMal}
+                aria-describedby={telefonoMal ? "mostrador-telefono-error" : undefined}
+                onChange={(e) => cambiar({ telefono: e.target.value })}
+              />
+              {telefonoMal && (
+                <p id="mostrador-telefono-error" className="text-rojo text-xs font-semibold">
+                  {ERROR_TELEFONO}
+                </p>
+              )}
             </div>
 
             <div role="radiogroup" aria-label="Cómo paga" className="grid grid-cols-2 sm:grid-cols-4 lg:grid-cols-2 xl:grid-cols-4 gap-1.5">

@@ -20,9 +20,10 @@ function suma(pedido) {
   return pedido.items.reduce((s, it) => s + Number(it.precio_unitario) * it.cantidad, 0);
 }
 
-// "Comer acá · Cancha 5" / "Take away"
+// "Comer acá · Cancha 5" / "Take away" / "Mostrador" (ahora al mostrador también le llega el link)
 function dondeDe(pedido) {
-  return pedido.modo === "comer_adentro" ? `Comer acá · ${pedido.ubicacion}` : "Take away";
+  if (pedido.modo === "comer_adentro") return `Comer acá · ${pedido.ubicacion}`;
+  return pedido.modo === "mostrador" ? "Mostrador" : "Take away";
 }
 
 // El resumen corto para WhatsApp, con el link al recibo

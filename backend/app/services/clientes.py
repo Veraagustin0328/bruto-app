@@ -14,8 +14,20 @@ from app.models import Cliente, EstadoPago, EstadoPedido, ModoPedido, Pedido
 
 
 def cuenta(p: Pedido) -> bool:
-    # Pagado y no cancelado. El mostrador no tiene teléfono
-    return p.modo != ModoPedido.mostrador and p.estado_pago == EstadoPago.aprobado and p.estado != EstadoPedido.cancelado
+    # Pagado, no cancelado y con teléfono. El mostrador cuenta si dejaron el teléfono
+    return bool(p.telefono) and p.estado_pago == EstadoPago.aprobado and p.estado != EstadoPedido.cancelado
+
+
+def _de_quien(pagados: list[Pedido]) -> tuple[str, str]:
+    # El nombre del último pedido de la tienda (tiene nombre y apellido). Si solo
+    # compró en el mostrador, el nombre que dio ahí (puede no haber dado ninguno)
+    for p in reversed(pagados):
+        if p.modo != ModoPedido.mostrador:
+            return p.nombre, p.apellido
+    for p in reversed(pagados):
+        if p.nombre:
+            return p.nombre, p.apellido
+    return "", ""
 
 
 def actualizar(db: Session, telefono: str):
@@ -33,7 +45,8 @@ def actualizar(db: Session, telefono: str):
         return
 
     if cliente is None:
-        cliente = Cliente(telefono=telefono, nombre=pagados[-1].nombre, apellido=pagados[-1].apellido)
+        nombre, apellido = _de_quien(pagados)
+        cliente = Cliente(telefono=telefono, nombre=nombre, apellido=apellido)
         try:
             # Si justo otro pedido del mismo teléfono lo creó, uso ese
             with db.begin_nested():
@@ -44,7 +57,10 @@ def actualizar(db: Session, telefono: str):
 
     ultimo = pagados[-1] if pagados else None
     if ultimo is not None:
-        cliente.nombre, cliente.apellido = ultimo.nombre, ultimo.apellido
+        nombre, apellido = _de_quien(pagados)
+        # Una venta de mostrador sin nombre no le borra el que ya tenía
+        if nombre:
+            cliente.nombre, cliente.apellido = nombre, apellido
     cliente.total_gastado = sum((Decimal(p.total) for p in pagados), Decimal(0))
     cliente.cantidad_pedidos = len(pagados)
     cliente.primer_pedido_at = pagados[0].created_at if pagados else None

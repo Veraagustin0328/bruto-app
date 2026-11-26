@@ -131,12 +131,22 @@ class PedidoMostrador(BaseModel):
     descuento: DescuentoMostrador | None = None
     # Para cantarlo cuando sale ("¡Lucas, tu burger!"). Opcional
     nombre: str | None = Field(default=None, max_length=60)
+    # Opcional, para mandarle el recibo por WhatsApp. Misma validación que en la tienda
+    telefono: str | None = Field(default=None, max_length=30)
     metodo_pago: MetodoPago
 
     @field_validator("nombre")
     @classmethod
     def limpiar_nombre(cls, v):
         return " ".join((v or "").split()) or None
+
+    @field_validator("telefono")
+    @classmethod
+    def validar_telefono(cls, v):
+        # Vacío = sin teléfono. Si vino algo, tiene que ser un teléfono de verdad
+        if v is None or not v.strip():
+            return None
+        return normalizar_telefono(v)
 
     @field_validator("metodo_pago")
     @classmethod

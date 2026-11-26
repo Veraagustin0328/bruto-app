@@ -26,6 +26,7 @@ from app.models import (
     Usuario,
 )
 from app.schemas.pedido import ItemNuevo, PedidoMostrador, PedidoNuevo
+from app.services import clientes
 from app.services.config import obtener_config
 
 
@@ -266,10 +267,11 @@ def crear_pedido_mostrador(
         numero=siguiente_numero(db),
         modo=ModoPedido.mostrador,
         ubicacion=None,
-        # Sin teléfono ni apellido: en el mostrador el cliente está ahí parado
+        # Sin apellido: en el mostrador el cliente está ahí parado. El teléfono es
+        # opcional, para mandarle el recibo por WhatsApp ("" = no lo dio)
         nombre=datos.nombre or "",
         apellido="",
-        telefono="",
+        telefono=datos.telefono or "",
         notas=None,
         metodo_pago=datos.metodo_pago,
         estado_pago=EstadoPago.aprobado,
@@ -284,6 +286,8 @@ def crear_pedido_mostrador(
         aplicar_descuento(pedido, d.tipo, d.valor, OrigenDescuento.mostrador, d.motivo, usuario)
 
     db.add(pedido)
+    # Entra ya cobrado: si dejó el teléfono, suma a su historial como cualquier pedido pagado
+    clientes.actualizar(db, pedido.telefono)
     db.commit()
     db.refresh(pedido)
     return pedido

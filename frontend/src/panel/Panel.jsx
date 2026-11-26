@@ -90,12 +90,15 @@ function TarjetaPedido({ p, nuevo, ahora, ticketera, onActualizado, avisar }) {
         <div className="font-display text-[26px] tracking-wide leading-[1.05] break-words">{p.ubicacion}</div>
       )}
       {p.modo === "mostrador" ? (
-        // Venta de la caja: el nombre (si lo dieron) para cantarlo, sin teléfono
-        p.nombre ? (
-          <div className="font-display text-[24px] tracking-wide leading-[1.05] break-words">{p.nombre}</div>
-        ) : (
-          <div className="text-tenue text-[13px]">Sin nombre · cantá el número</div>
-        )
+        // Venta de la caja: el nombre (si lo dieron) para cantarlo. El teléfono es opcional (para el recibo)
+        <>
+          {p.nombre ? (
+            <div className="font-display text-[24px] tracking-wide leading-[1.05] break-words">{p.nombre}</div>
+          ) : (
+            <div className="text-tenue text-[13px]">Sin nombre · cantá el número</div>
+          )}
+          {p.telefono && <div className="text-tenue text-[13px] num">{telefono(p.telefono)}</div>}
+        </>
       ) : (
         <div className="text-tenue text-[13px]">
           {p.nombre} {p.apellido} ·{" "}
