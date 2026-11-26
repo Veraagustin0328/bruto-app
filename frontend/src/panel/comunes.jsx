@@ -120,7 +120,9 @@ export function EnVivo({ conectado }) {
 
 // El cartel de arriba cuando se corta el WebSocket. Espera un segundo y medio
 // antes de salir, así no parpadea al abrir la pantalla mientras conecta
-export function AvisoConexion({ conectado, error, onReintentar, recargando = false }) {
+// grande: la versión de la cocina, roja y que se vea desde lejos (sin papel, si
+// se corta la pantalla la cocina no se entera de nada)
+export function AvisoConexion({ conectado, error, onReintentar, recargando = false, grande = false }) {
   const [mostrar, setMostrar] = useState(false);
   useEffect(() => {
     if (conectado) {
@@ -133,6 +135,33 @@ export function AvisoConexion({ conectado, error, onReintentar, recargando = fal
 
   const cortado = !conectado && mostrar;
   if (!cortado && !error) return null;
+  if (grande && cortado) {
+    return (
+      <div role="alert" className="sticky top-0 z-40 bg-rojo text-white px-4 md:px-6 py-4 flex items-center justify-between gap-4 shadow-lg">
+        <span className="flex items-center gap-3 min-w-0">
+          <span className="w-4 h-4 flex-none rounded-full bg-white animate-pulse" />
+          <span className="min-w-0">
+            <b className="block font-display font-normal text-[30px] md:text-[40px] leading-none tracking-wide">
+              SIN CONEXIÓN: los pedidos nuevos no están llegando
+            </b>
+            <small className="block text-[14px] md:text-[15px] font-medium mt-1">
+              Revisá el wifi de la tablet. Estamos reconectando solos; cuando vuelva, suenan los que entraron.
+            </small>
+          </span>
+        </span>
+        {onReintentar && (
+          <button
+            type="button"
+            onClick={onReintentar}
+            disabled={recargando}
+            className="flex-none px-4 py-3 rounded-xl bg-white text-rojo font-bold text-sm disabled:opacity-70"
+          >
+            {recargando ? "Recargando..." : "Recargar"}
+          </button>
+        )}
+      </div>
+    );
+  }
   return (
     <div
       role="alert"

@@ -2,16 +2,19 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { panel } from "../api";
 import { fecha, numeroPedido, reloj, textoOpciones } from "../lib/formato";
 import useSonido from "../lib/sonido";
-import { AvisoConexion, AvisoSonido, EnVivo } from "./comunes";
+import { AvisoConexion, EnVivo } from "./comunes";
 import Marco from "./Marco";
 import { useSalir } from "./sesion";
 import usePedidosEnVivo, { useAhora } from "./usePedidosEnVivo";
 
 // Pantalla de la cocina (parte 3 de la maqueta), para una tablet acostada:
-// letra grande, solo lo que hay que cocinar y un botón por comanda
+// letra grande, solo lo que hay que cocinar y un botón por comanda.
+// Sin ticketera es la única forma de que la cocina se entere de un pedido, así
+// que insiste: suena cada 30 s mientras haya alguno sin EMPEZAR
 
 const EN_COCINA = ["recibido", "en_preparacion"];
 const TARDE_SEG = 12 * 60; // a los 12 minutos el reloj se pone amarillo
+const REPETIR_MS = 30 * 1000; // cada cuánto vuelve a sonar si nadie tocó EMPEZAR
 
 // Que la pantalla de la tablet no se apague (si el navegador deja)
 function usePantallaPrendida() {
@@ -34,17 +37,68 @@ function usePantallaPrendida() {
         // sin batería o el navegador no quiso: seguimos igual
       }
     }
-    // El lock se suelta solo cuando la pestaña queda atrás; al volver lo pido de nuevo
+    // El lock se suelta solo cuando la pestaña queda atrás; al volver lo pido de nuevo.
+    // Algunos navegadores solo lo dan después de un toque: si no lo tengo, lo pido al tocar
     const alVolver = () => document.visibilityState === "visible" && pedir();
+    const alTocar = () => (!lock || lock.released) && pedir();
     pedir();
     document.addEventListener("visibilitychange", alVolver);
+    window.addEventListener("pointerdown", alTocar);
     return () => {
       terminado = true;
       document.removeEventListener("visibilitychange", alVolver);
+      window.removeEventListener("pointerdown", alTocar);
       lock?.release().catch(() => {});
     };
   }, []);
   return prendida;
+}
+
+// Pantalla completa para la tablet (sin la barra del navegador). En iPhone no existe: el botón no sale
+function usePantallaCompleta() {
+  const el = document.documentElement;
+  const pedir = el.requestFullscreen || el.webkitRequestFullscreen;
+  const salir = document.exitFullscreen || document.webkitExitFullscreen;
+  const actual = () => !!(document.fullscreenElement || document.webkitFullscreenElement);
+  const [activa, setActiva] = useState(actual);
+
+  useEffect(() => {
+    const alCambiar = () => setActiva(actual());
+    document.addEventListener("fullscreenchange", alCambiar);
+    document.addEventListener("webkitfullscreenchange", alCambiar);
+    return () => {
+      document.removeEventListener("fullscreenchange", alCambiar);
+      document.removeEventListener("webkitfullscreenchange", alCambiar);
+    };
+  }, []);
+
+  function alternar() {
+    try {
+      const r = actual() ? salir?.call(document) : pedir?.call(el, { navigationUI: "hide" });
+      Promise.resolve(r).catch(() => {});
+    } catch {
+      // el navegador no quiso: queda como estaba
+    }
+  }
+
+  return { puede: !!pedir, activa, alternar };
+}
+
+// Tapa toda la pantalla hasta que la toquen: sin sonido la cocina no se entera de los pedidos
+function ActivarSonido() {
+  return (
+    <button
+      type="button"
+      className="fixed inset-0 z-[60] bg-negro/95 grid place-items-center content-center gap-5 p-8 text-center"
+      aria-label="Tocá acá para activar el sonido"
+    >
+      <span className="text-[90px] leading-none" aria-hidden="true">
+        🔔
+      </span>
+      <b className="font-display font-normal text-[44px] md:text-[60px] leading-none tracking-wide text-naranja">Tocá acá para activar el sonido</b>
+      <span className="text-tenue text-lg max-w-[34ch]">El navegador no deja sonar nada hasta que alguien toca la pantalla. Sin sonido, la cocina no se entera de los pedidos nuevos.</span>
+    </button>
+  );
 }
 
 function Comanda({ p, nuevo, ahora, onActualizado }) {
@@ -55,6 +109,7 @@ function Comanda({ p, nuevo, ahora, onActualizado }) {
   const segundos = (ahora - fecha(p.created_at).getTime()) / 1000;
   const tarde = segundos >= TARDE_SEG;
   const recien = nuevo || segundos < 60;
+  const esperando = p.estado === "recibido"; // nadie tocó EMPEZAR
   const siguiente = p.estado === "recibido" ? "en_preparacion" : "listo";
 
   async function avanzar() {
@@ -73,7 +128,11 @@ function Comanda({ p, nuevo, ahora, onActualizado }) {
   }
 
   return (
-    <article className={`bg-carbon rounded-2xl overflow-hidden border flex flex-col ${recien ? "border-naranja" : "border-gris"}`}>
+    <article
+      className={`bg-carbon rounded-2xl overflow-hidden border flex flex-col ${recien || esperando ? "border-naranja" : "border-gris"} ${
+        esperando ? "comanda-esperando" : ""
+      }`}
+    >
       <div
         className={`px-4 py-2.5 flex justify-between items-center ${
           tarde ? "bg-alerta/20" : recien ? "bg-naranja" : "bg-gris"
@@ -161,12 +220,21 @@ export default function Cocina({ sesion }) {
   const salir = useSalir();
   const [ultimoListo, setUltimoListo] = useState(null);
   const cerrarDeshacer = useCallback(() => setUltimoListo(null), []);
-  const { sonar, habilitado } = useSonido();
+  const { sonar, habilitado, soportado } = useSonido();
   const ahora = useAhora(1000);
   const prendida = usePantallaPrendida();
+  const completa = usePantallaCompleta();
   const { lista, cargando, recargando, error, conectado, recargar, actualizar, destacados } = usePedidosEnVivo(sesion.token, EN_COCINA, {
     onNuevo: sonar,
   });
+
+  // Mientras haya pedidos sin EMPEZAR, vuelve a sonar cada 30 s
+  const insistir = lista.some((p) => p.estado === "recibido");
+  useEffect(() => {
+    if (!insistir) return undefined;
+    const t = setInterval(sonar, REPETIR_MS);
+    return () => clearInterval(t);
+  }, [insistir, sonar]);
 
   const horaActual = new Date(ahora).toLocaleTimeString("es-AR", { hour: "2-digit", minute: "2-digit", hour12: false });
 
@@ -175,8 +243,13 @@ export default function Cocina({ sesion }) {
   const soloCocina = sesion.usuario.rol === "cocina";
   const pantalla = (
     <div className="min-h-dvh bg-negro">
-      <AvisoConexion conectado={conectado} error={error} onReintentar={recargar} recargando={recargando} />
-      <AvisoSonido habilitado={habilitado} />
+      <AvisoConexion grande conectado={conectado} error={error} onReintentar={recargar} recargando={recargando} />
+      {soportado && !habilitado && <ActivarSonido />}
+      {!soportado && (
+        <p role="alert" className="bg-rojo text-white font-semibold px-4 py-3">
+          Este navegador no puede hacer sonar los pedidos nuevos. Abrí la pantalla Cocina en Chrome.
+        </p>
+      )}
 
       <header className="flex justify-between items-center gap-3 px-4 md:px-6 py-3.5 border-b border-gris">
         <h1 className="text-[26px] sm:text-[32px] whitespace-nowrap">
@@ -185,9 +258,26 @@ export default function Cocina({ sesion }) {
         <div className="flex items-center gap-3 sm:gap-4 text-[13px] text-tenue">
           <span className="font-semibold text-texto text-lg num">{horaActual}</span>
           <EnVivo conectado={conectado} />
-          {!prendida && "wakeLock" in navigator && <span className="hidden md:inline text-alerta text-xs">La pantalla se puede apagar</span>}
+          {/* Sin wake lock (http sin candado, iPad viejo) también avisa: hay que configurar la tablet para que no se apague */}
+          {!prendida && (
+            <span className="hidden md:inline text-alerta text-xs" title="Configurá la tablet para que la pantalla no se apague nunca mientras está enchufada">
+              La pantalla se puede apagar
+            </span>
+          )}
+          {completa.puede && (
+            <button
+              type="button"
+              onClick={completa.alternar}
+              className="px-3.5 py-2.5 rounded-xl bg-gris text-texto font-semibold text-sm whitespace-nowrap hover:bg-linea"
+              aria-pressed={completa.activa}
+            >
+              <span aria-hidden="true">{completa.activa ? "🗗" : "⛶"}</span>
+              <span className="hidden sm:inline"> {completa.activa ? "Salir de pantalla completa" : "Pantalla completa"}</span>
+              <span className="sm:hidden sr-only">{completa.activa ? "Salir de pantalla completa" : "Pantalla completa"}</span>
+            </button>
+          )}
           {soloCocina && (
-            <button type="button" onClick={salir} className="hover:text-texto">
+            <button type="button" onClick={salir} className="px-2 py-2.5 hover:text-texto">
               Salir
             </button>
           )}
