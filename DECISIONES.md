@@ -797,3 +797,21 @@ uvicorn app.main:app --reload --port 8001
 - Si el domingo prefiere "Abrimos mañana a las 20:00" (como está) o "el lunes".
 - La tablet que va a usar la cocina (marca/navegador), para probar ahí el sonido y la pantalla completa.
 - Los links de PedidosYa y Rappi cuando los tenga (quedan apagadas).
+
+# Tarea 6 (recibo por WhatsApp)
+
+Todo en la rama `cambios-renzo-4`. No hubo push, ni deploy, ni merge, y no se tocó el `.env` ni tu base de Docker. Un commit por sección.
+
+## Decisiones que tomé yo
+
+**1 · El texto del recibo (backend)**
+- Todo vive en `app/services/recibo.py`. `texto_recibo(pedido)` es **la única** que arma el texto: la va a usar tal cual la API de WhatsApp Business. Aparte están `link_whatsapp()` (el wa.me de ahora) y `recibo_whatsapp()` (lo que devuelve el endpoint). Al pasar a la API, se cambia cómo se manda, no el texto.
+- `GET /api/panel/pedidos/{id}/recibo-whatsapp` (cantina y admin; la cocina 403) devuelve `{texto, link_recibo, telefono, link_whatsapp}`. **No cambia nada del pedido** (es un GET): que se tocó el botón lo anota otra ruta (sección 2).
+- Errores (400, con el mensaje para la cantina): cancelado ("El pedido está cancelado: no hay recibo para mandar"), sin pagar ("El pedido todavía no está pagado. El recibo se manda cuando se cobra") y sin teléfono. Un pedido pagado y después cancelado tampoco tiene recibo.
+- Formato: `🔥 *BRUTO Food & Grill*`, `Pedido *#042* · 26/11/2026 21:45` (hora de Mendoza), un renglón por item `2x Animal (Doble, 2x Extra carne y queso): $40.000` (precio del renglón = unitario con extras × cantidad), Subtotal siempre, Descuento solo si hubo, `*Total: $18.000*`, `Pago: Efectivo` (o Mercado Pago, QR de Mercado Pago, Tarjeta, Transferencia), `Tu recibo: <link>` y `¡Gracias! 🙌`. Pesos como en el panel: `$20.000`, sin centavos salvo que haya.
+- Descuento: `Descuento take away 10%: -$2.000` (el de Configuración), `Descuento 15%: -$3.000` o `Descuento: -$2.500` (los del mostrador). **El motivo no va** ("amigo de Renzo" es interno de la cantina).
+- Las notas de los items ("sin pepinillos") tampoco van: es un recibo, no una comanda.
+- El link es `frontend_url` (de `settings`, sin la barra del final si la tiene) + `/pedido/<codigo>`, la misma pantalla de seguimiento que ya ve el cliente.
+- El número: `549` + los 10 dígitos guardados. El texto va con `quote(..., safe="")`: se codifica todo (saltos de línea `%0A`, `$`, `*`, `#`, `&`, tildes y emojis en UTF-8).
+- **Test que fallaba antes de arrancar:** `test_la_veggie_sale_al_mismo_precio` (Tarea 5) dependía de la hora: `config_inicial` carga el horario de Renzo y a la mañana la tienda está cerrada. Le agregué `cambiar_turnos(db, [])` como ya tenía el test de al lado. No toqué código de la app.
+- Tests: `tests/test_t6_recibo.py`.

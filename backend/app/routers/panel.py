@@ -8,11 +8,12 @@ from app.deps import requiere_rol
 from app.models import EstadoPedido, Pedido, Rol, Usuario
 from app.routers.tienda import leer_clave
 from app.schemas.caja import CajaDia, CajaHistorial
-from app.schemas.panel import AjustesPanel, CambioEstado, PedidoConAviso, PedidoPanelOut, ResumenDia
+from app.schemas.panel import AjustesPanel, CambioEstado, PedidoConAviso, PedidoPanelOut, ReciboWhatsapp, ResumenDia
 from app.schemas.pedido import PedidoMostrador
 from app.services import caja as caja_srv
 from app.services import config as config_srv
 from app.services import panel as srv
+from app.services import recibo as recibo_srv
 from app.services.pedidos import PedidoInvalido, crear_o_repetir
 from app.ws import avisar_impresora, avisar_pedido
 
@@ -134,6 +135,16 @@ def venta_mostrador(
 @router.get("/pedidos/{pedido_id}", response_model=PedidoPanelOut)
 def ver_pedido(pedido: Pedido = Depends(traer_pedido), _: Usuario = Depends(cantina_o_cocina)):
     return pedido
+
+
+@router.get("/pedidos/{pedido_id}/recibo-whatsapp", response_model=ReciboWhatsapp)
+def recibo_whatsapp(pedido: Pedido = Depends(traer_pedido), _: Usuario = Depends(cantina)):
+    # El texto del recibo y el wa.me con el chat del cliente. No cambia nada:
+    # que se tocó el botón lo anota POST .../recibo-enviado
+    try:
+        return recibo_srv.recibo_whatsapp(pedido)
+    except PedidoInvalido as e:
+        raise a_400(e)
 
 
 @router.patch("/pedidos/{pedido_id}/estado", response_model=PedidoConAviso)

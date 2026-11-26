@@ -105,6 +105,7 @@ def test_sin_carta_avisa_y_no_explota(db):
 
 def test_la_veggie_sale_al_mismo_precio(client, db, carta):
     config_inicial.aplicar(db)
+    srv.cambiar_turnos(db, [])  # que esté abierta para el test, sea la hora que sea
     items = [{
         "producto_id": producto(db, "Animal").id,
         "cantidad": 1,

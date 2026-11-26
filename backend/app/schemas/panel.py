@@ -47,6 +47,14 @@ class AjustesPanel(BaseModel):
     usar_ticketera: bool
 
 
+class ReciboWhatsapp(BaseModel):
+    # El recibo para mandar por WhatsApp: el texto y el link de wa.me ya armado
+    texto: str
+    link_recibo: str  # la pantalla del pedido (/pedido/:codigo)
+    telefono: str     # 549 + los 10 dígitos
+    link_whatsapp: str
+
+
 class CambioEstado(BaseModel):
     estado: EstadoPedido
 
