@@ -3,6 +3,7 @@
 from fastapi import APIRouter, BackgroundTasks, Depends, Header, HTTPException, Query, Response, status
 from sqlalchemy.orm import Session
 
+from app.config import settings
 from app.database import get_db
 from app.deps import requiere_rol
 from app.models import EstadoPedido, Pedido, Rol, Usuario
@@ -42,7 +43,7 @@ def a_400(e: PedidoInvalido):
 def ajustes(db: Session = Depends(get_db), _: Usuario = Depends(cantina_o_cocina)):
     # Si hay ticketera (para mostrar o no "comanda sin imprimir" y Reimprimir).
     # Configuración entera es solo del admin; esto lo ve también la cantina
-    return {"usar_ticketera": config_srv.ticketera_prendida(db)}
+    return {"usar_ticketera": config_srv.ticketera_prendida(db), "frontend_url": settings.frontend_url}
 
 
 @router.get("/pedidos", response_model=list[PedidoPanelOut])

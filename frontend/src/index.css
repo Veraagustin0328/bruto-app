@@ -144,3 +144,41 @@ h3,
     box-shadow: 0 0 0 4px rgba(240, 92, 43, 0.55);
   }
 }
+
+/* ---------- carteles del QR (panel/CartelesQR.jsx) ---------- */
+/* Todo adentro del cartel se mide en cqw (% de su ancho): en pantalla y en papel queda igual */
+.cartel {
+  container-type: inline-size;
+  print-color-adjust: exact;
+  -webkit-print-color-adjust: exact;
+}
+
+/* Página con nombre: el A5 sin márgenes es solo para los carteles (el recibo sigue con los suyos) */
+@page cartel {
+  size: A5 portrait;
+  margin: 0;
+}
+
+@media print {
+  body > #root > div,
+  body > #root > div > div {
+    min-height: 0 !important;
+  }
+  /* La regla del recibo de arriba oculta todo: los carteles se ven */
+  .cartel,
+  .cartel * {
+    visibility: visible;
+  }
+  .cartel {
+    page: cartel;
+    width: 148mm !important;
+    height: 210mm !important;
+    max-width: none !important;
+    margin: 0 !important;
+    break-after: page;
+    break-inside: avoid;
+  }
+  .cartel:last-of-type {
+    break-after: auto;
+  }
+}

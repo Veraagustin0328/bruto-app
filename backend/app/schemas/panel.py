@@ -62,6 +62,7 @@ class PedidoConAviso(PedidoPanelOut):
 class AjustesPanel(BaseModel):
     # Lo de Configuración que necesita saber la cantina para armar el panel
     usar_ticketera: bool
+    frontend_url: str  # la URL de la tienda (el QR de las canchas apunta acá)
 
 
 class ReciboWhatsapp(BaseModel):

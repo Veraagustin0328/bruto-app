@@ -14,7 +14,7 @@ export default function AvisoDespertando() {
 
   if (!visible) return null;
   return (
-    <div role="status" aria-live="polite" className="fixed top-3 inset-x-0 z-[70] flex justify-center px-4 pointer-events-none">
+    <div role="status" aria-live="polite" className="fixed top-3 inset-x-0 z-[70] flex justify-center px-4 pointer-events-none print:hidden">
       <div className="max-w-md w-full rounded-2xl bg-carbon border border-naranja/60 shadow-lg px-4 py-3 flex items-center gap-3">
         <span className="h-5 w-5 shrink-0 rounded-full border-2 border-naranja border-t-transparent animate-spin" aria-hidden="true" />
         <span className="text-sm">

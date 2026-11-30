@@ -46,7 +46,7 @@ export default function Marco({ sesion, derecha, children, fondo = "bg-carbon", 
 
   return (
     <div className={`min-h-dvh ${fondo} ${lleno ? "lg:h-dvh lg:flex lg:flex-col" : ""}`}>
-      <header className="flex-none border-b border-gris bg-negro">
+      <header className="flex-none border-b border-gris bg-negro print:hidden">
         <div className="flex items-center gap-3 md:gap-6 px-4 md:px-6 py-3">
           <div className="flex-none">
             <Logo chico />

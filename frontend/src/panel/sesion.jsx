@@ -19,6 +19,7 @@ export const PANTALLAS = [
   { ruta: "/panel/caja", nombre: "Caja", roles: ["admin", "cantina"] },
   { ruta: "/panel/config", nombre: "Configuración", roles: ["admin"] },
   { ruta: "/panel/usuarios", nombre: "Usuarios", roles: ["admin"] },
+  { ruta: "/panel/qr", nombre: "QR canchas", roles: ["admin"] },
 ];
 
 export function pantallasDe(rol) {

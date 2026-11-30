@@ -54,12 +54,12 @@ def test_prenderla_avisa_a_los_paneles(client, admin, cantina):
 @pytest.mark.parametrize("rol", [Rol.cantina, Rol.cocina, Rol.admin])
 def test_ajustes_del_panel(client, db, rol):
     u = crear_usuario(db, rol)
-    assert client.get("/api/panel/ajustes", headers=headers(u)).json() == {"usar_ticketera": False}
+    assert client.get("/api/panel/ajustes", headers=headers(u)).json() == {"usar_ticketera": False, "frontend_url": "http://localhost:5173"}
 
 
 def test_ajustes_del_panel_con_ticketera(client, admin, cantina):
     prender(client, admin)
-    assert client.get("/api/panel/ajustes", headers=headers(cantina)).json() == {"usar_ticketera": True}
+    assert client.get("/api/panel/ajustes", headers=headers(cantina)).json() == {"usar_ticketera": True, "frontend_url": "http://localhost:5173"}
 
 
 def test_ajustes_pide_login_y_la_impresora_no(client, impresora):
