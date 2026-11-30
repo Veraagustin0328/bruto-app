@@ -2,6 +2,7 @@ import { Link, Route, Routes } from "react-router-dom";
 import Tienda from "./tienda/Tienda";
 import { CarritoProvider } from "./tienda/carrito";
 import Seguimiento from "./tienda/Seguimiento";
+import LinkCorto from "./tienda/LinkCorto";
 import Login from "./panel/Login";
 import Panel from "./panel/Panel";
 import Cocina from "./panel/Cocina";
@@ -42,6 +43,8 @@ export default function App() {
         }
       />
       <Route path="/pedido/:codigo" element={<Seguimiento />} />
+      {/* El link corto que va en el recibo de WhatsApp */}
+      <Route path="/r/:codigoCorto" element={<LinkCorto />} />
       <Route path="/panel/login" element={<Login />} />
       <Route path="/panel" element={<Protegida ruta="/panel">{(s) => <Panel sesion={s} />}</Protegida>} />
       <Route path="/cocina" element={<Protegida ruta="/cocina">{(s) => <Cocina sesion={s} />}</Protegida>} />

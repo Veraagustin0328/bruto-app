@@ -164,6 +164,8 @@ export const tienda = {
   crearPedido: (pedido, clave) =>
     pedir("/api/tienda/pedidos", { metodo: "POST", body: pedido, extra: clave ? { "Idempotency-Key": clave } : {} }),
   pedido: (codigo) => pedir(`/api/tienda/pedidos/${encodeURIComponent(codigo)}`),
+  // El link corto del recibo (/r/K7f2xQ9a): devuelve el mismo pedido, con su código largo
+  pedidoCorto: (corto) => pedir(`/api/tienda/r/${encodeURIComponent(corto)}`),
 };
 
 export const pagos = {

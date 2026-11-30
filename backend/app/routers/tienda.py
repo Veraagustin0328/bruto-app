@@ -19,6 +19,7 @@ from app.services.pedidos import (
     activos_del_telefono,
     buscar_por_clave,
     buscar_por_codigo,
+    buscar_por_codigo_corto,
     crear_o_repetir,
 )
 from app.ws import avisar_pedido
@@ -144,6 +145,23 @@ def hacer_pedido(
 
     # Recargo con items y opciones para devolverlo completo
     return buscar_por_codigo(db, pedido.codigo)
+
+
+@router.get("/r/{codigo_corto}", response_model=PedidoOut)
+def ver_pedido_corto(codigo_corto: str, request: Request, db: Session = Depends(get_db)):
+    # El link corto del recibo de WhatsApp. Devuelve lo mismo que /pedidos/{codigo}
+    # (con el código largo, así el celu sigue en /pedido/:codigo como siempre)
+    ip = limites.ip_del_cliente(request)
+    if not limites.puede_buscar_corto(ip):
+        raise HTTPException(
+            status_code=status.HTTP_429_TOO_MANY_REQUESTS,
+            detail="Probaste muchos links que no existen. Esperá unos minutos y abrí el link del recibo de nuevo",
+        )
+    pedido = buscar_por_codigo_corto(db, codigo_corto)
+    if pedido is None:
+        limites.anotar_corto_fallido(ip)
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="No encontramos ese pedido")
+    return pedido
 
 
 @router.get("/pedidos/{codigo}", response_model=PedidoOut)

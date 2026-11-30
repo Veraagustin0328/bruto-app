@@ -33,6 +33,8 @@ class Settings(BaseSettings):
     limite_activos_por_telefono: int = 3  # pedidos en curso a la vez por teléfono
     login_intentos_max: int = 5          # claves mal seguidas con el mismo email...
     login_bloqueo_minutos: int = 15      # ...y queda bloqueado este tiempo
+    limite_corto_fallidos: int = 10      # links cortos (/r/...) que no existen, por IP...
+    limite_corto_minutos: int = 15       # ...cada tantos minutos (así no se prueban al azar)
 
     # Fotos de productos. "local" = carpeta backend/uploads servida por FastAPI.
     # En producción hay que pasar a un storage externo (ver app/storage.py)

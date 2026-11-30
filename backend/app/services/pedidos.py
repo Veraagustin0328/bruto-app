@@ -25,6 +25,7 @@ from app.models import (
     Ubicacion,
     Usuario,
 )
+from app.models.pedido import ALFABETO_CORTO, LARGO_CORTO
 from app.schemas.pedido import ItemNuevo, PedidoMostrador, PedidoNuevo
 from app.services import clientes
 from app.services.config import obtener_config
@@ -319,6 +320,17 @@ def activos_del_telefono(db: Session, telefono: str) -> int:
     en_curso = [EstadoPedido.recibido, EstadoPedido.en_preparacion, EstadoPedido.listo]
     return db.scalar(
         select(func.count(Pedido.id)).where(Pedido.telefono == telefono, Pedido.estado.in_(en_curso))
+    )
+
+
+def buscar_por_codigo_corto(db: Session, codigo_corto: str) -> Pedido | None:
+    # Si no tiene la pinta de un código corto, ni consulto la base
+    if len(codigo_corto) != LARGO_CORTO or any(c not in ALFABETO_CORTO for c in codigo_corto):
+        return None
+    return db.scalar(
+        select(Pedido)
+        .where(Pedido.codigo_corto == codigo_corto)
+        .options(selectinload(Pedido.items).selectinload(PedidoItem.opciones))
     )
 
 

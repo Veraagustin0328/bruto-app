@@ -15,12 +15,13 @@ from app.config import settings
 from app.models import EstadoPago, EstadoPedido, MetodoPago, OrigenDescuento, Pedido, TipoDescuento
 from app.services.pedidos import PedidoInvalido
 
-NOMBRES_PAGO = {
-    MetodoPago.mercadopago: "Mercado Pago",
-    MetodoPago.efectivo: "Efectivo",
-    MetodoPago.qr: "QR de Mercado Pago",
-    MetodoPago.tarjeta: "Tarjeta",
-    MetodoPago.transferencia: "Transferencia",
+# Sin emojis: en WhatsApp Desktop llegaban rotos (�). Solo texto y *negritas*
+FRASES_PAGO = {
+    MetodoPago.mercadopago: "Pagaste con Mercado Pago",
+    MetodoPago.efectivo: "Pagaste en efectivo",
+    MetodoPago.qr: "Pagaste con QR de Mercado Pago",
+    MetodoPago.tarjeta: "Pagaste con tarjeta",
+    MetodoPago.transferencia: "Pagaste por transferencia",
 }
 
 
@@ -49,12 +50,16 @@ def fecha_hora(cuando: datetime | None) -> str:
         cuando = datetime.now(timezone.utc)
     if cuando.tzinfo is None:
         cuando = cuando.replace(tzinfo=timezone.utc)
-    return cuando.astimezone(ZoneInfo(settings.zona_horaria)).strftime("%d/%m/%Y %H:%M")
+    return cuando.astimezone(ZoneInfo(settings.zona_horaria)).strftime("%d/%m/%Y · %H:%M")
 
 
 def _texto_opciones(item) -> str:
-    partes = [o.nombre_opcion if o.cantidad == 1 else f"{o.cantidad}x {o.nombre_opcion}" for o in item.opciones]
-    return f" ({', '.join(partes)})" if partes else ""
+    # "Cuarto de Libra doble", "Animal doble, 2x extra carne y queso"
+    partes = [
+        o.nombre_opcion.lower() if o.cantidad == 1 else f"{o.cantidad}x {o.nombre_opcion.lower()}"
+        for o in item.opciones
+    ]
+    return f" {', '.join(partes)}" if partes else ""
 
 
 def _renglon_descuento(p: Pedido) -> str | None:
@@ -68,33 +73,40 @@ def _renglon_descuento(p: Pedido) -> str | None:
 
 
 def link_recibo(p: Pedido) -> str:
-    # La pantalla del pedido en la tienda, que hace de recibo
-    return f"{settings.frontend_url.rstrip('/')}/pedido/{p.codigo}"
+    # El link corto: /r/<codigo_corto> muestra lo mismo que /pedido/<codigo>
+    return f"{settings.frontend_url.rstrip('/')}/r/{p.codigo_corto}"
+
+
+def link_para_el_texto(link: str) -> str:
+    # WhatsApp reconoce solo "brutofood.com.ar/r/..." como link, así que el
+    # https:// sobra. El http:// (localhost, una IP) lo dejo: sin eso no lo reconoce
+    return link.removeprefix("https://")
 
 
 def texto_recibo(p: Pedido) -> str:
-    """El texto del recibo, con la *negrita* de WhatsApp. Lo usa el wa.me de
-    ahora y lo va a usar la API de WhatsApp después."""
+    """El texto del recibo, con la *negrita* de WhatsApp y sin emojis. Lo usa
+    el wa.me de ahora y lo va a usar la API de WhatsApp después."""
     renglones = [
-        "🔥 *BRUTO Food & Grill*",
-        f"Pedido *{numero(p.numero)}* · {fecha_hora(p.created_at)}",
+        "*BRUTO Food & Grill*",
+        f"Recibo del pedido *{numero(p.numero)}*",
+        fecha_hora(p.created_at),
         "",
     ]
     for item in p.items:
         subtotal_item = Decimal(item.precio_unitario) * item.cantidad
         renglones.append(f"{item.cantidad}x {item.nombre_producto}{_texto_opciones(item)}: {pesos(subtotal_item)}")
     renglones.append("")
-    renglones.append(f"Subtotal: {pesos(p.subtotal)}")
+    # Subtotal y descuento solo si hubo descuento (si no, el subtotal es el total)
     descuento = _renglon_descuento(p)
     if descuento:
-        renglones.append(descuento)
+        renglones += [f"Subtotal: {pesos(p.subtotal)}", descuento]
     renglones += [
         f"*Total: {pesos(p.total)}*",
-        f"Pago: {NOMBRES_PAGO.get(p.metodo_pago, p.metodo_pago.value)}",
+        FRASES_PAGO.get(p.metodo_pago, f"Pagaste con {p.metodo_pago.value}"),
         "",
-        f"Tu recibo: {link_recibo(p)}",
+        f"Ver tu recibo: {link_para_el_texto(link_recibo(p))}",
         "",
-        "¡Gracias! 🙌",
+        "¡Gracias por elegir BRUTO!",
     ]
     return "\n".join(renglones)
 

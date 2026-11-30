@@ -37,7 +37,7 @@ def test_con_telefono_sale_el_recibo(client, db, carta, cantina):
     r = client.get(f"/api/panel/pedidos/{p['id']}/recibo-whatsapp", headers=headers(cantina))
     assert r.status_code == 200, r.text
     assert r.json()["link_whatsapp"].startswith("https://wa.me/5492615550142?text=")
-    assert "Pago: Tarjeta" in r.json()["texto"]
+    assert "Pagaste con tarjeta" in r.json()["texto"]
 
 
 def test_suma_al_historial(client, db, carta, cantina):

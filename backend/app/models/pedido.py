@@ -1,4 +1,5 @@
 ﻿import enum
+import secrets
 from datetime import datetime
 from decimal import Decimal
 from uuid import uuid4
@@ -63,6 +64,17 @@ def nuevo_codigo() -> str:
     return uuid4().hex
 
 
+# Para el link corto del recibo (brutofood.com.ar/r/K7f2xQ9a). Sin 0/O/1/l/I,
+# que se confunden si alguien lo tiene que leer o dictar
+ALFABETO_CORTO = "ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnopqrstuvwxyz23456789"
+LARGO_CORTO = 8
+
+
+def nuevo_codigo_corto() -> str:
+    # 57^8 = más de 100 billones de combinaciones: no se adivina probando
+    return "".join(secrets.choice(ALFABETO_CORTO) for _ in range(LARGO_CORTO))
+
+
 def _subtotal_por_defecto(contexto):
     # Si nadie lo puso (sin descuento), el subtotal es el total
     return contexto.get_current_parameters()["total"]
@@ -78,6 +90,11 @@ class Pedido(Base):
     # y ver nombre y teléfono de otra gente
     codigo: Mapped[str] = mapped_column(
         String(32), unique=True, index=True, default=nuevo_codigo
+    )
+
+    # El mismo pedido pero con un código de 8, para el link del recibo de WhatsApp
+    codigo_corto: Mapped[str] = mapped_column(
+        String(8), unique=True, index=True, default=nuevo_codigo_corto
     )
 
     # La "llave" que manda el celu en el header Idempotency-Key (una por intento

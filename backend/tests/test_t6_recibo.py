@@ -39,22 +39,24 @@ def test_el_texto_trae_todo(client, db, carta, cantina):
     assert r.status_code == 200, r.text
     texto = r.json()["texto"]
     renglones = texto.split("\n")
-    assert renglones[0] == "🔥 *BRUTO Food & Grill*"
-    assert renglones[1].startswith("Pedido *#001* · ")
-    assert "1x Animal (Doble, 2x Extra carne y queso): $20.000" in renglones
-    assert "Subtotal: $20.000" in renglones
+    # Formato de la Tarea 7 (sin emojis). En la Tarea 6 era "🔥 *BRUTO...*" y "Pedido *#001* · fecha"
+    assert renglones[0] == "*BRUTO Food & Grill*"
+    assert renglones[1] == "Recibo del pedido *#001*"
+    assert " · " in renglones[2]
+    assert "1x Animal doble, 2x extra carne y queso: $20.000" in renglones
     assert "*Total: $20.000*" in renglones
-    assert "Pago: Efectivo" in renglones
-    assert f"Tu recibo: {settings.frontend_url}/pedido/{p['codigo']}" in renglones
-    assert renglones[-1] == "¡Gracias! 🙌"
-    # Sin descuento no hay renglón de descuento
-    assert "Descuento" not in texto
+    assert "Pagaste en efectivo" in renglones
+    codigo_corto = db.get(Pedido, pid).codigo_corto
+    assert f"Ver tu recibo: {settings.frontend_url}/r/{codigo_corto}" in renglones
+    assert renglones[-1] == "¡Gracias por elegir BRUTO!"
+    # Sin descuento no hay renglón de descuento ni de subtotal
+    assert "Descuento" not in texto and "Subtotal" not in texto
 
 
 def test_fecha_y_hora_de_mendoza(db, carta):
     # 00:15 UTC del 27 = 21:15 del 26 en Mendoza. Sin zona (SQLite) se toma como UTC
-    assert recibo.fecha_hora(datetime(2026, 11, 27, 0, 15, tzinfo=timezone.utc)) == "26/11/2026 21:15"
-    assert recibo.fecha_hora(datetime(2026, 11, 27, 0, 15)) == "26/11/2026 21:15"
+    assert recibo.fecha_hora(datetime(2026, 11, 27, 0, 15, tzinfo=timezone.utc)) == "26/11/2026 · 21:15"
+    assert recibo.fecha_hora(datetime(2026, 11, 27, 0, 15)) == "26/11/2026 · 21:15"
 
 
 def test_pesos():
@@ -96,8 +98,8 @@ def test_varios_items_y_metodos(client, db, carta, cantina):
     pedido = db.get(Pedido, con_telefono(db, r.json()["id"]))
     unitario = pedido.items[0].precio_unitario
     texto = pedir_recibo(client, cantina, pedido.id).json()["texto"]
-    assert f"2x Animal (Simple): {recibo.pesos(unitario * 2)}" in texto
-    assert "Pago: Transferencia" in texto
+    assert f"2x Animal simple: {recibo.pesos(unitario * 2)}" in texto
+    assert "Pagaste por transferencia" in texto
 
 
 # ---------- el link de wa.me ----------
@@ -109,20 +111,23 @@ def test_link_de_whatsapp(client, db, carta, cantina):
     assert datos["telefono"] == "5492615550142"
     link = urlparse(datos["link_whatsapp"])
     assert (link.scheme, link.netloc, link.path) == ("https", "wa.me", "/5492615550142")
-    # El texto va codificado entero y vuelve igualito (tildes, emojis, $, saltos de línea)
+    # El texto va codificado entero y vuelve igualito (tildes, $, saltos de línea)
     assert parse_qs(link.query)["text"] == [datos["texto"]]
     crudo = datos["link_whatsapp"].split("?text=", 1)[1]
-    for caracter in ("\n", " ", "$", "*", "#", "&", "¡", "🔥"):
+    for caracter in ("\n", " ", "$", "*", "#", "&", "¡"):
         assert caracter not in crudo
-    assert "%0A" in crudo and "%24" in crudo and "%F0%9F%94%A5" in crudo
+    assert "%0A" in crudo and "%24" in crudo and "%C2%A1" in crudo
 
 
 def test_link_del_recibo_usa_frontend_url(client, db, carta, cantina, monkeypatch):
     monkeypatch.setattr(settings, "frontend_url", "https://pedidos.bruto.com/")
     p, pid = cobrado(client, db, cantina)
     datos = pedir_recibo(client, cantina, pid).json()
-    assert datos["link_recibo"] == f"https://pedidos.bruto.com/pedido/{p['codigo']}"
-    assert datos["link_recibo"] in datos["texto"]
+    corto = db.get(Pedido, pid).codigo_corto
+    assert datos["link_recibo"] == f"https://pedidos.bruto.com/r/{corto}"
+    # En el texto va sin https:// (WhatsApp lo reconoce igual)
+    assert f"Ver tu recibo: pedidos.bruto.com/r/{corto}" in datos["texto"]
+    assert "https://" not in datos["texto"]
 
 
 # ---------- errores ----------

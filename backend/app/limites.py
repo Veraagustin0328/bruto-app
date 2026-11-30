@@ -54,6 +54,7 @@ class Ventana:
 
 pedidos_por_ip = Ventana()
 logins_fallidos = Ventana()
+cortos_fallidos = Ventana()  # links cortos del recibo que no existían, por IP
 bloqueados: dict[str, float] = {}  # email -> hasta cuándo (según reloj())
 _lock_bloqueos = threading.Lock()
 
@@ -62,6 +63,7 @@ def reiniciar():
     # Para los tests
     pedidos_por_ip.reiniciar()
     logins_fallidos.reiniciar()
+    cortos_fallidos.reiniciar()
     with _lock_bloqueos:
         bloqueados.clear()
 
@@ -88,6 +90,20 @@ def puede_pedir(ip: str) -> bool:
 
 def anotar_pedido(ip: str):
     pedidos_por_ip.sumar(ip)
+
+
+# ---------- link corto del recibo ----------
+# Solo cuentan los que no existen: el cliente que abre su link diez veces
+# no molesta, el que prueba códigos al azar se queda afuera un rato
+
+
+def puede_buscar_corto(ip: str) -> bool:
+    segundos = settings.limite_corto_minutos * 60
+    return cortos_fallidos.cuantos(ip, segundos) < settings.limite_corto_fallidos
+
+
+def anotar_corto_fallido(ip: str):
+    cortos_fallidos.sumar(ip)
 
 
 # ---------- login ----------
