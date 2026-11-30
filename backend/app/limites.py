@@ -69,7 +69,7 @@ def reiniciar():
 
 
 def ip_del_cliente(request: Request) -> str:
-    # En Railway estamos detrás de un proxy: la IP real viene en X-Forwarded-For.
+    # En Render estamos detrás de un proxy: la IP real viene en X-Forwarded-For.
     # Tomo la ÚLTIMA de la lista, que es la que agregó el proxy. Las de antes
     # las puede inventar cualquiera mandando el header a mano
     reenviado = request.headers.get("x-forwarded-for")

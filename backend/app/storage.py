@@ -2,7 +2,7 @@
 Dónde se guardan las fotos de los productos.
 
 En desarrollo van a backend/uploads y las sirve FastAPI en /uploads.
-Para producción (Railway borra el disco en cada deploy) hay que pasarlas a un
+Para producción (Render borra el disco en cada deploy y cada vez que se duerme) hay que pasarlas a un
 storage externo (Cloudinary, S3, R2...). Para eso alcanza con cambiar
 guardar_archivo y borrar_archivo: el resto de la app solo usa estas dos funciones.
 """

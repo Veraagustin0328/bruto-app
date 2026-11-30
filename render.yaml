@@ -1,0 +1,45 @@
+# Blueprint de Render para el backend de BRUTO (ver DEPLOY.md, paso 3).
+# Render lo lee solo al conectar el repo con "New > Blueprint".
+# Los valores de las variables NO van acá: se cargan en el panel de Render.
+services:
+  - type: web
+    name: bruto-api
+    runtime: python
+    plan: free
+    # Render no tiene servidores en Sudamérica. Virginia, igual que la base en Neon (us-east-1)
+    region: virginia
+    rootDir: backend
+    branch: main
+    buildCommand: pip install -r requirements.txt
+    # Primero pone la base al día y después arranca. Las migraciones van acá y no en
+    # un "pre-deploy command" porque eso Render no lo da en el plan gratis.
+    # UN SOLO worker: las salas de WebSocket (panel, cocina, celus) viven en la memoria
+    # del proceso. Con dos workers, un pedido entraría por uno y la cocina escucharía el otro
+    startCommand: alembic upgrade head && uvicorn app.main:app --host 0.0.0.0 --port $PORT --workers 1
+    healthCheckPath: /api/salud
+    envVars:
+      - key: PYTHON_VERSION
+        value: "3.11.9"
+      - key: ENTORNO
+        value: produccion
+      # La de Neon (Connection string). Puede empezar con postgresql://, la app le agrega el driver
+      - key: DATABASE_URL
+        sync: false
+      # Render inventa uno largo y random. Si no hubiera, la app no arranca
+      - key: JWT_SECRET
+        generateValue: true
+      - key: JWT_EXPIRA_MINUTOS
+        value: "720"
+      # Mercado Pago de producción (de la cuenta de Renzo). Vacíos = solo efectivo
+      - key: MP_ACCESS_TOKEN
+        sync: false
+      - key: MP_WEBHOOK_SECRET
+        sync: false
+      # https://brutofood.com.ar (sin barra al final): CORS, vuelta de MP y link del recibo
+      - key: FRONTEND_URL
+        sync: false
+      # https://api.brutofood.com.ar: webhook de MP y links de las fotos
+      - key: BACKEND_URL
+        sync: false
+      - key: ZONA_HORARIA
+        value: America/Argentina/Mendoza

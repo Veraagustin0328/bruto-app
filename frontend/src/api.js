@@ -44,6 +44,26 @@ export function borrarSesion() {
 // Cuando el backend dice 401 en el panel, avisamos para volver al login
 export const EVENTO_SIN_SESION = "bruto:sin-sesion";
 
+// ---------- backend dormido ----------
+// El plan gratis de Render apaga el backend si nadie lo usa un rato y tarda
+// ~30-60 s en volver. Si una llamada tarda, mostramos "Estamos despertando el
+// sistema" (ver componentes/AvisoDespertando.jsx) en vez de un error, y los GET
+// que fallan mientras tanto se reintentan solos
+
+export const EVENTO_DESPERTANDO = "bruto:despertando";
+const LENTO_MS = 4000; // a partir de acá se muestra el aviso
+const ESPERAS_GET = [2000, 3000, 5000, 8000, 10000, 15000, 15000]; // ~1 min de reintentos
+let lentas = 0;
+
+function marcarLenta(cuanto) {
+  lentas = Math.max(0, lentas + cuanto);
+  window.dispatchEvent(new CustomEvent(EVENTO_DESPERTANDO, { detail: lentas > 0 }));
+}
+
+const esperar = (ms) => new Promise((r) => setTimeout(r, ms));
+// 502/503/504: Render todavía está levantando el backend
+const despertando = (status) => status === 502 || status === 503 || status === 504;
+
 // ---------- errores en castellano ----------
 
 const CAMPOS = {
@@ -131,10 +151,31 @@ async function pedir(ruta, { metodo = "GET", body, form, archivo, conToken = fal
   }
 
   let respuesta;
+  let lenta = false;
+  const reloj = setTimeout(() => {
+    lenta = true;
+    marcarLenta(1);
+  }, LENTO_MS);
   try {
-    respuesta = await fetch(`${API_URL}${ruta}`, { method: metodo, headers, body: cuerpo });
-  } catch {
-    throw new ApiError("No pudimos conectarnos. Revisá tu conexión y probá de nuevo", 0);
+    // Solo los GET se reintentan: un POST repetido podría hacer algo dos veces
+    for (let intento = 0; ; intento++) {
+      const ultimo = metodo !== "GET" || intento >= ESPERAS_GET.length;
+      try {
+        respuesta = await fetch(`${API_URL}${ruta}`, { method: metodo, headers, body: cuerpo });
+      } catch {
+        if (ultimo || !navigator.onLine) throw new ApiError("No pudimos conectarnos. Revisá tu conexión y probá de nuevo", 0);
+        respuesta = null;
+      }
+      if (respuesta && (!despertando(respuesta.status) || ultimo)) break;
+      if (!lenta) {
+        lenta = true;
+        marcarLenta(1);
+      }
+      await esperar(ESPERAS_GET[intento]);
+    }
+  } finally {
+    clearTimeout(reloj);
+    if (lenta) marcarLenta(-1);
   }
 
   let datos = null;
