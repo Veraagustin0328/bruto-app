@@ -139,7 +139,7 @@ Remove-Item Env:DATABASE_URL
 6. **Save and Deploy**. Cuando termina, abrí `https://bruto.pages.dev`: tiene que aparecer la carta.
    - Si la primera vez tarda y sale el cartel **"Estamos despertando el sistema, un segundo..."**: es Render que se estaba despertando (ver "Render se duerme" abajo). Es normal.
    - Si sale la carta pero sin productos o con un error de conexión: el `VITE_API_URL` está mal o el `FRONTEND_URL` de Render no coincide con la URL del front (el CORS solo deja pasar a esa).
-7. El archivo `frontend/public/_redirects` hace que `/panel`, `/cocina`, `/pedido/...` y `/r/...` no den 404 al recargar. Probá: entrá a `https://bruto.pages.dev/panel/login` y apretá F5.
+7. Que `/panel`, `/cocina`, `/pedido/...` y `/r/...` no den 404 al recargar lo hace Cloudflare solo: si el sitio **no tiene un `404.html`**, Pages lo trata como una app de React y responde con el `index.html` en cualquier ruta. Por eso no hay archivo `_redirects` (la regla típica `/* /index.html 200` Cloudflare la marca como "infinite loop" y la ignora). Probá: entrá a `https://bruto.pages.dev/panel/login` y apretá F5. Si diera 404, revisá que no haya un `404.html` en `frontend/public`.
 
 ---
 

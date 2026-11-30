@@ -1,0 +1,18 @@
+{
+  "id": "/panel",
+  "name": "BRUTO Panel",
+  "short_name": "BRUTO Panel",
+  "description": "Panel de la cantina de BRUTO",
+  "lang": "es-AR",
+  "start_url": "/panel",
+  "scope": "/",
+  "display": "fullscreen",
+  "display_override": ["fullscreen", "standalone"],
+  "background_color": "#0B0A09",
+  "theme_color": "#0B0A09",
+  "icons": [
+    { "src": "/icono-192.png", "sizes": "192x192", "type": "image/png", "purpose": "any" },
+    { "src": "/icono-512.png", "sizes": "512x512", "type": "image/png", "purpose": "any" },
+    { "src": "/icono-maskable-512.png", "sizes": "512x512", "type": "image/png", "purpose": "maskable" }
+  ]
+}

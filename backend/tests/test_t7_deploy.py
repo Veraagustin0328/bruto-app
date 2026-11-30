@@ -165,9 +165,12 @@ def test_env_example_tiene_todas_las_variables():
     assert de_la_app - en_el_ejemplo == set()
 
 
-def test_redirects_del_front():
-    texto = (RAIZ / "frontend" / "public" / "_redirects").read_text(encoding="utf-8")
-    assert "/*    /index.html    200" in texto
+def test_el_front_queda_en_modo_spa():
+    # Cloudflare Pages sirve index.html en cualquier ruta (/panel, /r/...) solo si
+    # NO hay un 404.html. Un _redirects con "/* /index.html 200" lo marca como loop
+    publico = RAIZ / "frontend" / "public"
+    assert not (publico / "404.html").exists()
+    assert not (publico / "_redirects").exists()
 
 
 # ---------- scripts/crear_admin.py ----------

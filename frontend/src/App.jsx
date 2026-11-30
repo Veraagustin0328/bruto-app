@@ -1,4 +1,5 @@
 import { Link, Route, Routes } from "react-router-dom";
+import { useManifestSegunPantalla } from "./lib/instalable";
 import Tienda from "./tienda/Tienda";
 import { CarritoProvider } from "./tienda/carrito";
 import Seguimiento from "./tienda/Seguimiento";
@@ -33,6 +34,7 @@ function Protegida({ ruta, children }) {
 }
 
 export default function App() {
+  useManifestSegunPantalla();
   return (
     <Routes>
       <Route

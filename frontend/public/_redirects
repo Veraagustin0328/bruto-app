@@ -1,3 +1,0 @@
-# Cloudflare Pages: todas las rutas de React (/panel, /pedido/..., /r/...) van al index.html,
-# así al recargar no da 404. Los archivos que existen (assets, manifest, íconos) se sirven igual
-/*    /index.html    200
