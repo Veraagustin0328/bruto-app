@@ -158,5 +158,5 @@ def test_resumen(client, db, cantina, carta):
     estado(client, c, "cancelado", cantina)
 
     r = client.get("/api/panel/resumen", headers=headers(cantina)).json()
-    assert r == {"pedidos": 2, "vendido": 20000, "efectivo_a_cobrar": 20000, "esperando_pago_mp": 1}
+    assert r == {"pedidos": 2, "vendido": 20000, "efectivo_a_cobrar": 20000, "esperando_pago_mp": 1, "de_dias_anteriores": 0}
     assert a

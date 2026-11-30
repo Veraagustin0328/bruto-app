@@ -872,3 +872,20 @@ uvicorn app.main:app --reload --port 8001
 
 - Desde qué WhatsApp van a mandar los recibos (el celu de la cantina, la compu con WhatsApp Web). Con wa.me sale del que esté abierto ahí.
 - Si quiere otro texto de cierre o algo más en el recibo (dirección, Instagram).
+
+# Tarea 7 (listos para salir)
+
+Todo en la rama `listos-para-salir`. No hubo push, ni deploy, ni merge, y no se tocó el `.env` ni tu base de Docker. Un commit por sección.
+
+## Decisiones que tomé yo
+
+**1 · Pedidos colgados de un día para el otro**
+- **Cambio en el backend que ya andaba (te aviso):** `GET /api/panel/pedidos` ahora trae los de la jornada **más** los que quedaron sin cerrar de jornadas anteriores (`pendiente_pago`, `recibido`, `en_preparacion`, `listo`). Antes filtraba solo por la jornada y a las 6 AM desaparecían para siempre. Los entregados y cancelados de ayer no vuelven.
+- Cada pedido del panel (y del WebSocket del panel) trae dos campos calculados: `jornada` (el día en que arrancó su jornada, `AAAA-MM-DD`) y `de_dias_anteriores` (true si es de otra jornada). El front los usa para la franja roja; así no tiene que saber nada del corte de las 6.
+- El panel y la cocina ordenan por `id` (orden de llegada) y no por número: los de ayer tienen números que se repiten con los de hoy (#003 de ayer y #003 de hoy).
+- Franja roja "Quedaron de días anteriores · N" arriba de las columnas, con las mismas tarjetas de siempre (cobrar, entregar, cancelar, Mandar recibo). En vez del "hace X min" dicen "Del sáb 28/11". En la cocina igual, con EMPEZAR/LISTO normales.
+- Resumen: "Pedidos hoy" y "Vendido hoy" siguen siendo solo la jornada actual. "Efectivo a cobrar" suma también el efectivo sin cobrar de los colgados. Si un colgado se cobra hoy, esa plata va en la caja **del día en que entró** (la caja va por la fecha del pedido, como siempre), no en "Vendido hoy". Nuevo campo `de_dias_anteriores` (cantidad) en el resumen.
+- Caja: `GET /api/panel/caja` trae `colgados` (los activos de días anteriores, sea cual sea la fecha que estés mirando, porque es el estado de ahora). Si hay, sale un aviso rojo arriba con número, día y total de cada uno.
+- **MP de más de 2 horas:** nueva config `HORAS_PAGO_ABANDONADO=2`. La tarea de fondo los cancela **sí o sí**: sin token de MP (antes sin token no hacía nada y quedaban para siempre) y aunque MP no conteste (antes esperaba a que contestara). Si después llega el pago igual, el webhook ya lo dejaba "cancelado y pagado" con un error en el log para devolver la plata. El vencimiento de 30 minutos (preguntándole a MP) sigue como estaba.
+- "No se cuentan en ningún lado": los de más de 2 hs ya no suman en "Esperando pago de MP" aunque la tarea todavía no haya pasado. Una vez cancelados, en la caja quedan en "MP que no pagaron" como cualquier MP vencido (es un contador aparte, no suma en pedidos ni en plata).
+- Tests: `tests/test_t7_colgados.py`.

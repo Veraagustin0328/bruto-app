@@ -1,6 +1,6 @@
-from datetime import date, datetime
+﻿from datetime import date, datetime
 
-from pydantic import BaseModel, ConfigDict
+from pydantic import BaseModel, ConfigDict, computed_field
 
 from typing import Literal
 
@@ -75,6 +75,25 @@ class PedidoConDescuento(BaseModel):
     descuento_por: str | None  # quién lo hizo (mostrador). En take away es automático
 
 
+class PedidoColgado(BaseModel):
+    # Un pedido activo que quedó de otra jornada (para el aviso rojo de la caja)
+    model_config = ConfigDict(from_attributes=True)
+
+    id: int
+    numero: int
+    estado: str
+    metodo_pago: MetodoPago
+    total: Precio
+    created_at: datetime
+
+    @computed_field
+    @property
+    def jornada(self) -> date:
+        from app.services.caja import fecha_de_jornada
+
+        return fecha_de_jornada(self.created_at)
+
+
 class CajaDia(NumerosCaja):
     fecha: date  # el día en que arrancó la jornada
     desde: datetime  # 6 AM de ese día
@@ -86,6 +105,8 @@ class CajaDia(NumerosCaja):
     productos: list[ProductoVendido]  # los 10 más vendidos
     por_hora: list[VentaPorHora]  # las 24 horas, en el orden de la jornada (6, 7... 5)
     con_descuento: list[PedidoConDescuento]  # los pedidos con descuento, en orden
+    # Los activos de jornadas anteriores que nadie cerró (hoy, no de la fecha elegida)
+    colgados: list[PedidoColgado] = []
 
 
 class DiaHistorial(NumerosCaja):

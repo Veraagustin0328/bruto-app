@@ -23,6 +23,9 @@ class Settings(BaseSettings):
     minutos_para_pagar: int = 30
     # Cada cuánto se fija si hay pedidos de MP vencidos
     segundos_entre_revisiones: int = 60
+    # Un pedido de MP que sigue sin pagar a las 2 hs se cancela sí o sí
+    # (aunque MP no conteste): es un pago que nunca se completó
+    horas_pago_abandonado: int = 2
 
     # Límites contra abusos (ver app/limites.py)
     limite_pedidos_por_ip: int = 5       # pedidos por IP...

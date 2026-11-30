@@ -36,6 +36,14 @@ export function horaDe(iso) {
   });
 }
 
+// "2026-11-28" (la jornada de un pedido) → "sáb 28/11"
+export function diaCorto(aaaammdd) {
+  if (!aaaammdd) return "";
+  const [a, m, d] = aaaammdd.split("-").map(Number);
+  const dia = new Date(a, m - 1, d).toLocaleDateString("es-AR", { weekday: "short" }).replace(".", "");
+  return `${dia} ${String(d).padStart(2, "0")}/${String(m).padStart(2, "0")}`;
+}
+
 // Minutos desde una fecha ISO hasta ahora
 export function minutosDesde(iso, ahora = Date.now()) {
   return Math.max(0, Math.floor((ahora - fecha(iso).getTime()) / 60000));

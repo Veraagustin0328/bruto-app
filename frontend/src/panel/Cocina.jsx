@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { panel } from "../api";
-import { fecha, numeroPedido, reloj, textoOpciones } from "../lib/formato";
+import { diaCorto, fecha, numeroPedido, reloj, textoOpciones } from "../lib/formato";
 import useSonido from "../lib/sonido";
 import { AvisoConexion, EnVivo } from "./comunes";
 import Marco from "./Marco";
@@ -139,7 +139,11 @@ function Comanda({ p, nuevo, ahora, onActualizado }) {
         }`}
       >
         <b className="font-display font-normal text-[36px] leading-none num">{numeroPedido(p.numero)}</b>
-        <time className={`font-bold text-lg num ${tarde ? "text-alerta" : ""}`}>{reloj(segundos)}</time>
+        {p.de_dias_anteriores ? (
+          <span className="font-bold text-base px-2 py-0.5 rounded-md bg-rojo text-white num">Del {diaCorto(p.jornada)}</span>
+        ) : (
+          <time className={`font-bold text-lg num ${tarde ? "text-alerta" : ""}`}>{reloj(segundos)}</time>
+        )}
       </div>
       <div className="px-4 pt-2.5 text-[13px] font-bold tracking-wider uppercase text-tenue flex items-center gap-2 flex-wrap">
         {p.modo === "mostrador" ? (
@@ -236,6 +240,21 @@ export default function Cocina({ sesion }) {
     return () => clearInterval(t);
   }, [insistir, sonar]);
 
+  const viejos = lista.filter((p) => p.de_dias_anteriores);
+  const deHoy = lista.filter((p) => !p.de_dias_anteriores);
+  const comanda = (p) => (
+    <Comanda
+      key={p.id}
+      p={p}
+      nuevo={destacados.has(p.id)}
+      ahora={ahora}
+      onActualizado={(nuevo) => {
+        actualizar(nuevo);
+        if (nuevo.estado === "listo") setUltimoListo(nuevo);
+      }}
+    />
+  );
+
   const horaActual = new Date(ahora).toLocaleTimeString("es-AR", { hour: "2-digit", minute: "2-digit", hour12: false });
 
   // La cocina (tablet) no tiene pestañas: solo su pantalla. Admin y cantina la ven
@@ -284,26 +303,25 @@ export default function Cocina({ sesion }) {
         </div>
       </header>
 
+      {/* Los que quedaron de otra jornada: arriba, en rojo, para que alguien los cierre */}
+      {viejos.length > 0 && (
+        <section className="mx-4 md:mx-6 mt-4 rounded-2xl border-2 border-rojo bg-rojo/10 p-3 md:p-4 grid gap-3" aria-label="Quedaron de días anteriores">
+          <h2 className="text-[28px] text-rojo">
+            Quedaron de días anteriores <span className="num">· {viejos.length}</span>
+          </h2>
+          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-4 items-start">{viejos.map(comanda)}</div>
+        </section>
+      )}
+
       <main className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-4 p-4 md:p-6 items-start">
         {cargando ? (
           [0, 1, 2].map((i) => <div key={i} className="h-64 rounded-2xl bg-carbon animate-pulse" />)
-        ) : lista.length === 0 ? (
+        ) : deHoy.length === 0 ? (
           <p className="col-span-full text-center text-tenue text-xl py-24 font-display tracking-wide">
             Nada en la plancha. Cuando entre un pedido aparece acá.
           </p>
         ) : (
-          lista.map((p) => (
-            <Comanda
-              key={p.id}
-              p={p}
-              nuevo={destacados.has(p.id)}
-              ahora={ahora}
-              onActualizado={(nuevo) => {
-                actualizar(nuevo);
-                if (nuevo.estado === "listo") setUltimoListo(nuevo);
-              }}
-            />
-          ))
+          deHoy.map(comanda)
         )}
       </main>
 

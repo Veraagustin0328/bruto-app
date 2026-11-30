@@ -1,6 +1,6 @@
-﻿from datetime import datetime
+﻿from datetime import date, datetime
 
-from pydantic import BaseModel, ConfigDict
+from pydantic import BaseModel, ConfigDict, computed_field
 
 from app.models import EstadoPago, EstadoPedido, MetodoPago, ModoPedido, OrigenDescuento, TipoDescuento
 from app.schemas.pedido import ItemOut
@@ -37,6 +37,22 @@ class PedidoPanelOut(BaseModel):
     created_at: datetime
     updated_at: datetime
 
+    @computed_field
+    @property
+    def jornada(self) -> date:
+        # El día en que arrancó su jornada (de 6 a 6)
+        from app.services.caja import fecha_de_jornada
+
+        return fecha_de_jornada(self.created_at)
+
+    @computed_field
+    @property
+    def de_dias_anteriores(self) -> bool:
+        # Quedó colgado de otra jornada: va en la franja roja de arriba
+        from app.services.caja import hoy
+
+        return self.jornada < hoy()
+
 
 class PedidoConAviso(PedidoPanelOut):
     # Para avisarle algo a quien hizo el cambio, ej: que devuelva la plata de MP
@@ -66,3 +82,4 @@ class ResumenDia(BaseModel):
     vendido: Precio
     efectivo_a_cobrar: Precio
     esperando_pago_mp: int
+    de_dias_anteriores: int = 0  # activos que quedaron de jornadas anteriores

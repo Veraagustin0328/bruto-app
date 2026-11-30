@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { caja as api } from "../api";
 import { claseInput } from "../componentes/Controles";
-import { horaDe, numeroPedido, precio, textoDescuento } from "../lib/formato";
+import { diaCorto, horaDe, numeroPedido, precio, textoDescuento } from "../lib/formato";
 import { NOMBRE_MODO } from "../lib/pedido";
 import { AvisoConexion, Avisos, Boton, EnVivo, Esqueleto, Titulo, useAvisos } from "./comunes";
 import Marco from "./Marco";
@@ -406,6 +406,18 @@ export default function Caja({ sesion }) {
       )}
 
       <div className={`px-4 md:px-6 py-4 pb-24 grid gap-4 transition-opacity ${cargando && c ? "opacity-60" : ""}`}>
+        {c?.colgados?.length > 0 && (
+          <div role="alert" className="rounded-xl border-2 border-rojo bg-rojo/10 px-4 py-3 grid gap-1">
+            <b className="text-rojo">
+              {c.colgados.length === 1 ? "Hay 1 pedido activo" : `Hay ${c.colgados.length} pedidos activos`} de días anteriores
+            </b>
+            <small className="text-texto/80 num">
+              {c.colgados.map((p) => `${numeroPedido(p.numero)} del ${diaCorto(p.jornada)} (${precio(p.total)})`).join(" · ")}. Cerralos desde
+              Pedidos (cobrar, entregar o cancelar). Van en la caja del día en que entraron, no en la de hoy.
+            </small>
+          </div>
+        )}
+
         {!c ? (
           <div className="grid grid-cols-2 md:grid-cols-4 gap-2.5">
             {[0, 1, 2, 3, 4, 5].map((i) => (

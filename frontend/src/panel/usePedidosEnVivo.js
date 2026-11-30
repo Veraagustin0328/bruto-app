@@ -103,7 +103,8 @@ export default function usePedidosEnVivo(token, estados, { onNuevo, onEvento } =
     },
   });
 
-  const lista = useMemo(() => [...porId.values()].sort((a, b) => a.numero - b.numero), [porId]);
+  // Por id (= orden de llegada): los que quedaron de ayer tienen números que se repiten con los de hoy
+  const lista = useMemo(() => [...porId.values()].sort((a, b) => a.id - b.id), [porId]);
 
   return { lista, cargando, recargando, error, conectado, recargar, actualizar, destacados };
 }

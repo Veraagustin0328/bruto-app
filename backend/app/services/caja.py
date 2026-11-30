@@ -193,7 +193,15 @@ def caja_del_dia(db: Session, fecha: date) -> dict:
         "por_metodo": por_metodo,
         "productos": top,
         "por_hora": por_hora,
+        "colgados": colgados(db),
     }
+
+
+def colgados(db: Session) -> list[Pedido]:
+    # Los mismos que van en la franja roja del panel
+    from app.services.panel import colgados as del_panel
+
+    return del_panel(db)
 
 
 class RangoInvalido(Exception):

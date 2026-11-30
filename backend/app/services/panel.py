@@ -1,7 +1,7 @@
 ﻿from datetime import datetime, timezone
 from decimal import Decimal
 
-from sqlalchemy import select
+from sqlalchemy import or_, select
 from sqlalchemy.orm import Session, selectinload
 
 from app.models import EstadoPago, EstadoPedido, MetodoPago, Pedido, PedidoItem, Rol, Usuario
@@ -30,6 +30,10 @@ PERMITIDO_COCINA = {
 }
 
 ACTIVOS = [E.recibido, E.en_preparacion, E.listo]
+
+# Los que pueden quedar colgados de una jornada a otra: siguen apareciendo en el
+# panel hasta que alguien los cierre (los de MP sin pagar se cancelan solos a las 2 hs)
+SIN_CERRAR = [E.pendiente_pago, *ACTIVOS]
 
 # Para los mensajes de error, que no le aparezca "pendiente_pago" al de la cantina
 NOMBRES = {
@@ -74,11 +78,13 @@ def pedidos_de_la_jornada(
     estados: list[EstadoPedido] | None = None,
     sin_pendientes_de_pago: bool = False,
 ) -> list[Pedido]:
+    # Los de hoy y, de los días anteriores, los que quedaron sin cerrar
+    # (si no, a las 6 AM desaparecían del panel y nadie los podía cobrar ni cancelar)
     consulta = (
         select(Pedido)
-        .where(Pedido.created_at >= inicio_jornada())
+        .where(or_(Pedido.created_at >= inicio_jornada(), Pedido.estado.in_(SIN_CERRAR)))
         .options(_con_items())
-        .order_by(Pedido.numero)
+        .order_by(Pedido.id)
     )
     if estados:
         consulta = consulta.where(Pedido.estado.in_(estados))
@@ -86,6 +92,17 @@ def pedidos_de_la_jornada(
         # La cocina no tiene que ver lo que todavía no se pagó
         consulta = consulta.where(Pedido.estado != E.pendiente_pago)
     return list(db.scalars(consulta))
+
+
+def colgados(db: Session) -> list[Pedido]:
+    """Los activos (en la cocina o listos) de jornadas anteriores."""
+    return list(
+        db.scalars(
+            select(Pedido)
+            .where(Pedido.created_at < inicio_jornada(), Pedido.estado.in_(ACTIVOS))
+            .order_by(Pedido.id)
+        )
+    )
 
 
 def es_mp_pagado(pedido: Pedido) -> bool:
@@ -208,7 +225,13 @@ def marcar_impreso(db: Session, pedido: Pedido) -> Pedido:
 
 
 def resumen(db: Session) -> dict:
-    pedidos = db.scalars(select(Pedido).where(Pedido.created_at >= inicio_jornada())).all()
+    # Pedidos y vendido: solo la jornada de hoy. Efectivo a cobrar: también lo
+    # que quedó sin cobrar de días anteriores (esa plata sigue faltando)
+    from app.services.vencidos import limite_abandonado
+
+    inicio = inicio_jornada()
+    pedidos = db.scalars(select(Pedido).where(Pedido.created_at >= inicio)).all()
+    viejos = colgados(db)
 
     validos = [p for p in pedidos if p.estado not in (E.cancelado, E.pendiente_pago)]
 
@@ -216,15 +239,25 @@ def resumen(db: Session) -> dict:
     a_cobrar = sum(
         (
             p.total
-            for p in validos
+            for p in [*validos, *viejos]
             if p.metodo_pago == MetodoPago.efectivo and p.estado_pago != EstadoPago.aprobado
         ),
         Decimal(0),
     )
+    # Los de MP de más de 2 hs ya no cuentan: son pagos que nunca se completaron
+    # (la tarea de fondo los cancela en la próxima vuelta)
+    limite = limite_abandonado()
+    esperando = sum(1 for p in pedidos if p.estado == E.pendiente_pago and _utc(p.created_at) >= limite)
 
     return {
         "pedidos": len(validos),
         "vendido": vendido,
         "efectivo_a_cobrar": a_cobrar,
-        "esperando_pago_mp": sum(1 for p in pedidos if p.estado == E.pendiente_pago),
+        "esperando_pago_mp": esperando,
+        "de_dias_anteriores": len(viejos),
     }
+
+
+def _utc(momento: datetime) -> datetime:
+    # SQLite devuelve las fechas sin zona: son UTC
+    return momento if momento.tzinfo else momento.replace(tzinfo=timezone.utc)

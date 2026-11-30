@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { panel } from "../api";
-import { haceCuanto, horaDe, minutosDesde, numeroPedido, precio, telefono, textoDescuento, textoOpciones } from "../lib/formato";
+import { diaCorto, haceCuanto, horaDe, minutosDesde, numeroPedido, precio, telefono, textoDescuento, textoOpciones } from "../lib/formato";
 import { CLASE_MODO, NOMBRE_METODO, NOMBRE_MODO } from "../lib/pedido";
 import useSonido from "../lib/sonido";
 import { AvisoConexion, AvisoSonido, Avisos, Boton, EnVivo, useAvisos } from "./comunes";
@@ -78,7 +78,11 @@ function TarjetaPedido({ p, nuevo, ahora, ticketera, onActualizado, avisar }) {
     >
       <div className="flex justify-between items-center">
         <b className="font-display font-normal text-[30px] tracking-wide leading-none num">{n}</b>
-        <time className={`text-xs num ${tarde ? "text-alerta font-semibold" : "text-tenue"}`}>{tiempo}</time>
+        {p.de_dias_anteriores ? (
+          <span className="text-xs font-bold px-2 py-1 rounded-md bg-rojo text-white num">Del {diaCorto(p.jornada)}</span>
+        ) : (
+          <time className={`text-xs num ${tarde ? "text-alerta font-semibold" : "text-tenue"}`}>{tiempo}</time>
+        )}
       </div>
       <div className="flex items-center gap-2 flex-wrap">
         <span className={`text-[10.5px] font-bold tracking-wider uppercase px-2 py-1 rounded ${CLASE_MODO[p.modo] || "border border-texto"}`}>
@@ -203,6 +207,7 @@ function TarjetaPedido({ p, nuevo, ahora, ticketera, onActualizado, avisar }) {
 // ---------- la pantalla ----------
 
 function Resumen({ datos, fallo }) {
+  // Pedidos y vendido: solo hoy. Efectivo a cobrar incluye lo que quedó de días anteriores
   const cuadros = [
     { titulo: "Pedidos hoy", valor: datos?.pedidos },
     { titulo: "Vendido hoy", valor: datos && precio(datos.vendido) },
@@ -229,6 +234,27 @@ function Resumen({ datos, fallo }) {
         </p>
       )}
     </div>
+  );
+}
+
+// Los activos que quedaron de otra jornada (antes desaparecían a las 6 AM y nadie los podía cerrar)
+function DiasAnteriores({ pedidos, ...props }) {
+  if (!pedidos.length) return null;
+  const dias = [...new Set(pedidos.map((p) => diaCorto(p.jornada)))].join(", ");
+  return (
+    <section className="mx-4 md:mx-6 mt-4 rounded-2xl border-2 border-rojo bg-rojo/10 p-3 md:p-4 grid gap-3" aria-label="Quedaron de días anteriores">
+      <div className="flex items-baseline justify-between gap-x-3 gap-y-1 flex-wrap">
+        <h3 className="text-[24px] text-rojo">
+          Quedaron de días anteriores <span className="num">· {pedidos.length}</span>
+        </h3>
+        <small className="text-texto/80">Del {dias}. Cobralos, entregalos o cancelalos para cerrarlos.</small>
+      </div>
+      <div className="grid sm:grid-cols-2 lg:grid-cols-3 gap-3 items-start">
+        {pedidos.map((p) => (
+          <TarjetaPedido key={p.id} p={p} nuevo={false} {...props} />
+        ))}
+      </div>
+    </section>
   );
 }
 
@@ -343,6 +369,9 @@ export default function Panel({ sesion }) {
     onEvento: (m) => m.evento === "config_actualizada" && setVersionConfig((v) => v + 1),
   });
 
+  const viejos = lista.filter((p) => p.de_dias_anteriores);
+  const deHoy = lista.filter((p) => !p.de_dias_anteriores);
+
   // El resumen se recalcula cada vez que cambia algo (y cada minuto por las dudas)
   const firma = lista.map((p) => `${p.id}:${p.estado}:${p.estado_pago}`).join(",");
   useEffect(() => {
@@ -364,10 +393,12 @@ export default function Panel({ sesion }) {
         <Pausa version={versionConfig} avisar={avisar} />
       </div>
 
+      <DiasAnteriores pedidos={viejos} ahora={ahora} ticketera={ticketera} onActualizado={actualizar} avisar={avisar} />
+
       {/* En el celu las columnas pasan a pestañas */}
       <div className="md:hidden flex gap-1 px-4 pt-4" role="tablist">
         {COLUMNAS.map((c) => {
-          const cant = lista.filter((p) => p.estado === c.estado).length;
+          const cant = deHoy.filter((p) => p.estado === c.estado).length;
           return (
             <button
               key={c.estado}
@@ -385,7 +416,7 @@ export default function Panel({ sesion }) {
 
       <main className="grid md:grid-cols-3 gap-4 px-4 md:px-6 pt-4 pb-6 items-start">
         {COLUMNAS.map((c) => {
-          const pedidos = lista.filter((p) => p.estado === c.estado);
+          const pedidos = deHoy.filter((p) => p.estado === c.estado);
           return (
             <section key={c.estado} className={`grid gap-2.5 ${pestania === c.estado ? "" : "hidden md:grid"}`}>
               <div className="hidden md:flex items-center justify-between px-0.5">
