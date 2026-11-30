@@ -1,4 +1,5 @@
 ﻿from datetime import date
+from typing import Literal
 
 from fastapi import APIRouter, BackgroundTasks, Depends, Header, HTTPException, Query, Response, status
 from sqlalchemy.orm import Session
@@ -9,9 +10,18 @@ from app.deps import requiere_rol
 from app.models import EstadoPedido, Pedido, Rol, Usuario
 from app.routers.tienda import leer_clave
 from app.schemas.caja import CajaDia, CajaHistorial
-from app.schemas.panel import AjustesPanel, CambioEstado, PedidoConAviso, PedidoPanelOut, ReciboWhatsapp, ResumenDia
+from app.schemas.panel import (
+    AjustesPanel,
+    CambioEstado,
+    ClienteOut,
+    PedidoConAviso,
+    PedidoPanelOut,
+    ReciboWhatsapp,
+    ResumenDia,
+)
 from app.schemas.pedido import PedidoMostrador
 from app.services import caja as caja_srv
+from app.services import clientes as clientes_srv
 from app.services import config as config_srv
 from app.services import panel as srv
 from app.services import recibo as recibo_srv
@@ -94,6 +104,37 @@ def historial_de_caja(
         return caja_srv.historial(db, desde, hasta)
     except caja_srv.RangoInvalido as e:
         raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail=str(e))
+
+
+OrdenClientes = Literal["total", "pedidos", "ultimo", "nombre"]
+
+
+@router.get("/clientes", response_model=list[ClienteOut])
+def lista_de_clientes(
+    buscar: str = Query(default="", max_length=60, description="Nombre o teléfono (sin importar tildes)"),
+    orden: OrdenClientes = Query(default="total", description="total (lo que más gastaron), pedidos, ultimo o nombre"),
+    db: Session = Depends(get_db),
+    _: Usuario = Depends(solo_admin),
+):
+    # Los clientes con algún pedido pagado (la base para los puntos). Solo Renzo
+    return clientes_srv.lista(db, buscar, orden)
+
+
+@router.get("/clientes/csv", response_class=Response)
+def clientes_en_csv(
+    buscar: str = Query(default="", max_length=60),
+    orden: OrdenClientes = Query(default="total"),
+    db: Session = Depends(get_db),
+    _: Usuario = Depends(solo_admin),
+):
+    # Lo mismo que la lista (con el mismo filtro y orden), para abrir en Excel
+    texto = clientes_srv.a_csv(clientes_srv.lista(db, buscar, orden))
+    nombre = f"clientes-bruto-{caja_srv.hoy().isoformat()}.csv"
+    return Response(
+        content=texto.encode("utf-8"),
+        media_type="text/csv; charset=utf-8",
+        headers={"Content-Disposition": f'attachment; filename="{nombre}"'},
+    )
 
 
 @router.post(

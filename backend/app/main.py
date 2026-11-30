@@ -44,6 +44,8 @@ app.add_middleware(
     allow_credentials=False,
     allow_methods=["*"],
     allow_headers=["*"],
+    # Para que el front lea el nombre del archivo del CSV de clientes
+    expose_headers=["Content-Disposition"],
 )
 
 

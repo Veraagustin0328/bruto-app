@@ -943,3 +943,62 @@ Todo en la rama `listos-para-salir`. No hubo push, ni deploy, ni merge, y no se 
 - iPhone/iPad: metas `apple-mobile-web-app-capable` y `status-bar-style: black-translucent`. En iOS "pantalla completa" es `standalone` (sin barra del navegador, con la hora arriba): Apple no deja más que eso.
 - **Service worker (`public/sw.js`) solo para estáticos:** cachea `/assets/...` (que tienen hash en el nombre) y los íconos, del mismo sitio. **No toca la API, los WebSockets ni nada de otro dominio** (ni siquiera los mira) y las páginas van siempre a la red. Se registra solo en el build de producción (en `npm run dev` no). Lo dejé porque no todos los navegadores ofrecen instalar sin uno. Probado en Chromium: instalable en `/`, `/panel` y `/cocina` (sin errores de instalabilidad), y de 5 llamadas a la API ninguna pasó por el SW.
 - **Corrección de la sección 3:** saqué `frontend/public/_redirects`. Cloudflare Pages marca la regla `/* /index.html 200` como "infinite loop" y la ignora. Lo que hace que `/panel` o `/r/...` no den 404 al recargar es su modo SPA, que se activa solo cuando **no hay `404.html`**. El test ahora chequea eso (`test_el_front_queda_en_modo_spa`) y DEPLOY.md lo explica.
+
+**6 · Ver los clientes (admin)**
+- Pestaña **Clientes** (`/panel/clientes`), solo admin, entre Configuración y Usuarios.
+- Rutas nuevas, solo admin: `GET /api/panel/clientes?buscar=&orden=` y `GET /api/panel/clientes/csv` (mismo filtro y orden). Aparecen los que tienen **al menos un pedido que cuenta** (pagado, no cancelado, con teléfono; app y mostrador, la misma regla de la Tarea 6). Si a alguien le cancelaron todo, la fila de `clientes` queda con 0 y no se muestra.
+- Buscador por nombre/apellido **sin importar tildes ni mayúsculas** ("nunez" encuentra a Núñez) o por teléfono escrito como sea ("261 444-9999", "+54 9 261..."). Con menos de 3 dígitos no busca por teléfono (si no, "26" traía a todos). Filtro y orden en Python: son pocas filas (una por teléfono) y así no dependo de la extensión `unaccent` de Postgres.
+- Orden: **Más gastaron** (por defecto), Más pedidos, Último pedido y Nombre A-Z.
+- Tabla en compu (nombre, teléfono con link para llamar, pedidos, **total gastado en verde**, último pedido); tarjetas en el celu. Arriba, cuántos clientes, pedidos y plata suman (con la búsqueda aplicada).
+- **CSV para Excel en castellano:** separado por `;`, con BOM UTF-8 (si no, Excel rompe las tildes y mete todo en una columna), plata sin separador de miles y con coma decimal (`43500`, `1234,50`), fechas `dd/mm/aaaa hh:mm` de Mendoza. Columnas: Nombre, Apellido, Teléfono, Pedidos, Total gastado, Primer pedido, Último pedido. Se llama `clientes-bruto-AAAA-MM-DD.csv`. Lo arma el backend (testeable) y el front lo baja con el token.
+- Para que el front lea el nombre del archivo, el CORS ahora expone `Content-Disposition` (`expose_headers`).
+- Todavía no hay puntos.
+- Tests: `tests/test_t7_clientes.py`.
+
+**Bug que encontré probando en el navegador (arreglado en esta sección)**
+- El cartel "Estamos despertando el sistema" no se iba nunca si una llamada fallaba con 503 **y además** tardaba más de 4 s: se contaba dos veces y se descontaba una. Ahora se marca una sola vez por llamada.
+
+## Tests
+
+- **Backend: 637 tests, pasan todos** (eran 566). Nuevos: `test_t7_colgados.py` (15), `test_t7_recibo.py` (16), `test_t7_deploy.py` (22), `test_t7_qr.py` (3), `test_t7_clientes.py` (15). Cambié los que miraban el formato viejo del recibo y `ajustes` entero. Sigue el de migraciones de cero con `alembic check` (con `c9d3e7a1f5b2`).
+- **Comanda (print-agent): 9, pasan.**
+- `npm run build` sin errores ni avisos.
+- **En el navegador** (Playwright en una carpeta temporal; uvicorn en 8011 con una SQLite aparte y el **build de producción** con `vite preview` en 5183): panel a 1280 y 390 con un pedido de anoche → franja roja "Quedaron de días anteriores · 1", "Del sáb 28/11", efectivo a cobrar con el de ayer, pedidos/vendido solo de hoy; la cocina con su franja; aviso rojo en Caja; recibo con el texto nuevo y el link `/r/...` que abre el pedido (y uno inventado dice "No encontramos ese pedido"); backend "dormido" simulado (dos 503 y una respuesta lenta) → sale el cartel, reintenta y se va solo; Clientes en compu y celu, búsqueda "nunez" y CSV bajado; la cantina no ve Clientes ni QR; QR (PDF de 12 hojas A5 y el QR decodificado); PWA instalable en `/`, `/panel` y `/cocina` sin que la API pase por el service worker. Sin scroll de costado a 390. Sin errores de consola (salvo los dos 503 que simulé a propósito).
+- Ojo: una SQLite armada con **las migraciones** no sirve para probar la app (las migraciones usan `now()` de Postgres). Para estas pruebas la armé con `create_all`, como los tests. No es nuevo y en Postgres no pasa.
+
+## Migración nueva en tu base de Docker
+
+Una sola, `c9d3e7a1f5b2` (código corto), sobre `b2e7d4a9c6f1`. Les genera el código a los pedidos que ya tenés. **No la corrí en tu Postgres** (solo en SQLite, en los tests). En PowerShell:
+
+```powershell
+cd C:\Users\veraa\bruto-app
+git checkout listos-para-salir
+docker compose up -d
+cd backend
+.\venv\Scripts\Activate.ps1
+alembic current                       # tendría que decir b2e7d4a9c6f1
+alembic upgrade head
+uvicorn app.main:app --reload --port 8001
+```
+
+Y en el front, como hay una librería nueva (`qrcode-generator`):
+
+```powershell
+cd C:\Users\veraa\bruto-app\frontend
+npm install
+npm run dev
+```
+
+## Qué tenés que probar a mano
+
+1. **El link del recibo sin `https://` en un celu de verdad**, cuando esté el dominio: que `brutofood.com.ar/r/...` aparezca azul en WhatsApp (celu y Desktop) y que se vean bien las tildes y el ¡. Si no lo toma como link, se saca el `removeprefix` en `link_para_el_texto()` de `app/services/recibo.py`.
+2. Imprimir un cartel del QR en la impresora de verdad (A5, o A4 con "Ajustar") y escanearlo de lejos, con poca luz.
+3. Instalar `/cocina` en la tablet y `/panel` en el celu de la cantina, y que abran a pantalla completa.
+4. Abrir el CSV de clientes con doble clic en Excel.
+5. El deploy entero siguiendo DEPLOY.md (no lo hice: la tarea decía no deployar ni crear cuentas).
+
+## Lo que hay que preguntarle a Renzo
+
+- **Dónde guardar las fotos de los productos** en producción (ver DEPLOY.md, "Fotos").
+- Confirmar el dominio `brutofood.com.ar` y quién tiene la clave fiscal para NIC Argentina.
+- Si acepta que Render tarde hasta un minuto en "despertarse" con el plan gratis, o prefiere pagar el plan Starter.

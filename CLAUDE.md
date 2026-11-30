@@ -34,16 +34,15 @@ Scripts útiles (en `backend`, con el venv activado):
 - `python -m scripts.seed` carga la carta de BRUTO y crea el admin (no duplica si ya está)
 - `python -m scripts.escuchar_panel` muestra en la terminal los pedidos en tiempo real
 - `python -m scripts.config_inicial` deja la config real de Renzo: take away -10%, turnos lunes a sábado de 20:00 a 00:30 (domingo cerrado), ticketera apagada, PedidosYa y Rappi apagadas sin link, veggie prendida a $0 y Cancha 1 a 12 prendidas. Se puede correr dos veces (no duplica; la segunda dice "No cambié nada"). Ojo: si Renzo ya cambió alguna de esas cosas desde el panel, la vuelve a dejar así
+- `python -m scripts.crear_admin` crea el admin pidiendo mail, nombre y contraseña por consola (o le cambia la contraseña si el mail ya existe). La contraseña nunca va por argumento
 
-### Deploy: dejar la config real (una vez, en el servidor)
+### Deploy
 
-```powershell
-cd backend
-.\venv\Scripts\Activate.ps1
-alembic upgrade head                # primero la base al día
-python -m scripts.seed              # la carta y el admin (si todavía no están)
-python -m scripts.config_inicial    # la config real de Renzo
-```
+Está todo paso a paso en **`DEPLOY.md`**: Neon (Postgres), Render (backend, `render.yaml`) y Cloudflare Pages (front), con `brutofood.com.ar` y `api.brutofood.com.ar` (a confirmar). Las migraciones corren solas al arrancar en Render (`alembic upgrade head && uvicorn ... --workers 1`). **Un solo worker siempre** (las salas de WebSocket están en memoria). `crear_admin`, `seed` y `config_inicial` se corren desde tu compu con `$env:DATABASE_URL` apuntando a Neon (Render gratis no tiene consola). En producción `ENTORNO=produccion`: sin `/docs`, con HSTS, y no arranca si `JWT_SECRET` tiene menos de 32 caracteres o es el de ejemplo. Todas las variables están en `backend/.env.example`
+
+### Instalable (PWA)
+
+El panel y la cocina se instalan con "Agregar a pantalla de inicio" **estando en esa pantalla**: hay tres manifests (`manifest.webmanifest` tienda, `panel.webmanifest`, `cocina.webmanifest`, en `frontend/public/`) y el link cambia según la ruta (`lib/instalable.js`). Panel y cocina abren a pantalla completa. El service worker (`public/sw.js`, solo en el build) cachea solo `/assets` e íconos: nunca la API
 
 ## Reglas para trabajar en este repo
 
@@ -57,7 +56,7 @@ python -m scripts.config_inicial    # la config real de Renzo
 
 ## Backend: lo que ya existe
 
-Modelos en `backend/app/models/`: `Categoria`, `Producto`, `GrupoOpciones` (tipo `unica` o `multiple`, `obligatorio`, `max_selecciones`), `Opcion` (`precio_extra`, `cantidad_max` donde None = ilimitado), `Pedido` (con `subtotal`, descuento, `total` y `recibo_enviado_at`: cuándo se tocó "Mandar recibo", no si llegó), `PedidoItem`, `PedidoItemOpcion`, `Usuario` (roles `admin`, `cantina`, `cocina`, `impresora`), `Cliente` (historial por teléfono, base para puntos; cuentan los pedidos pagados con teléfono, también los del mostrador), y de configuración: `Configuracion`, `Turno`, `Ubicacion`, `AppDelivery`.
+Modelos en `backend/app/models/`: `Categoria`, `Producto`, `GrupoOpciones` (tipo `unica` o `multiple`, `obligatorio`, `max_selecciones`), `Opcion` (`precio_extra`, `cantidad_max` donde None = ilimitado), `Pedido` (con `codigo` largo, `codigo_corto` de 8 para el link del recibo, `subtotal`, descuento, `total` y `recibo_enviado_at`: cuándo se tocó "Mandar recibo", no si llegó), `PedidoItem`, `PedidoItemOpcion`, `Usuario` (roles `admin`, `cantina`, `cocina`, `impresora`), `Cliente` (historial por teléfono, base para puntos; cuentan los pedidos pagados con teléfono, también los del mostrador), y de configuración: `Configuracion`, `Turno`, `Ubicacion`, `AppDelivery`.
 
 Estados de un pedido: `pendiente_pago` (MP sin confirmar, la cocina no lo ve) → `recibido` → `en_preparacion` → `listo` → `entregado`. También `cancelado`. La numeración (#001, #002...) se reinicia todos los días a las 6 AM, porque la cantina cierra pasada la medianoche.
 
@@ -66,6 +65,7 @@ Estados de un pedido: `pendiente_pago` (MP sin confirmar, la cocina no lo ve) �
 - `GET /api/tienda/estado` → abierto/pausado, mensaje (ej. "Ahora estamos cerrados. Abrimos hoy a las 20:00"), `cierra_a`, `apps_delivery` (prendidas), `ubicaciones` (prendidas), `mercadopago` (false = sin credenciales, solo efectivo) y `descuento_takeaway_pct`
 - `POST /api/tienda/pedidos` → crea el pedido. Body: `modo`, `ubicacion_id` (obligatoria si es comer adentro, de la tabla `ubicaciones`), `nombre`, `apellido`, `telefono` (se guarda normalizado a 10 dígitos), `metodo_pago`, `notas`, `items[]` con `producto_id`, `cantidad`, `nota` y `opciones[]` (`opcion_id`, `cantidad`). Cualquier campo `descuento*` se rechaza. Devuelve el pedido con su `codigo`, `numero`, `subtotal`, descuento y `total`
 - `GET /api/tienda/pedidos/{codigo}` → estado del pedido para la pantalla de seguimiento
+- `GET /api/tienda/r/{codigo_corto}` → lo mismo, por el código de 8 del link del recibo (`/r/:codigoCorto` en el front, que pasa a `/pedido/:codigo`). 10 códigos que no existen por IP cada 15 min y da 429
 - `POST /api/pagos/{codigo}/preferencia` → devuelve `link_pago` de Mercado Pago
 - `POST /api/pagos/{codigo}/verificar` → le pregunta a MP si se pagó. El celu lo llama al volver de MP
 - `WS /ws/pedido/{codigo}` → el celu recibe `{evento, pedido}` cada vez que cambia su pedido. Mandar `"ping"` cada 25 s (responde `"pong"`)
@@ -74,12 +74,14 @@ Estados de un pedido: `pendiente_pago` (MP sin confirmar, la cocina no lo ve) �
 - `POST /api/auth/login` → formulario `username` (email) + `password`. Devuelve `access_token` y `usuario`
 - `GET /api/auth/yo` → usuario logueado
 - `GET/POST/PATCH /api/auth/usuarios` → solo admin
-- `GET /api/panel/pedidos` → activos de la jornada (`?todos=true` trae también entregados y cancelados)
-- `GET /api/panel/resumen` → `pedidos`, `vendido`, `efectivo_a_cobrar`, `esperando_pago_mp`
+- `GET /api/panel/pedidos` → activos de la jornada **y los que quedaron sin cerrar de jornadas anteriores** (`?todos=true` trae también entregados y cancelados de hoy). Cada pedido trae `jornada` y `de_dias_anteriores` (van en la franja roja "Quedaron de días anteriores" del panel y la cocina)
+- `GET /api/panel/resumen` → `pedidos` y `vendido` (solo hoy), `efectivo_a_cobrar` (incluye lo de días anteriores), `esperando_pago_mp` (sin los de más de 2 hs) y `de_dias_anteriores`
+- `GET /api/panel/clientes` (`?buscar=&orden=total|pedidos|ultimo|nombre`) y `GET /api/panel/clientes/csv` → solo admin, la pestaña Clientes. El CSV va con `;` y BOM para Excel
 - `PATCH /api/panel/pedidos/{id}/estado` → `{"estado": "..."}`. La cocina solo puede pasar a `en_preparacion` y `listo`
 - `POST /api/panel/pedidos/{id}/cobrar` → marca cobrado un pedido en efectivo
 - `POST /api/panel/pedidos/{id}/reimprimir` → vacía `impreso_at` para que la ticketera lo saque de nuevo. Con la ticketera apagada da 400
-- `GET /api/panel/ajustes` → `{usar_ticketera}` (cantina, cocina y admin)
+- `GET /api/panel/ajustes` → `{usar_ticketera, frontend_url}` (cantina, cocina y admin). `frontend_url` lo usa el QR de las canchas (`/panel/qr`, solo admin)
+- `GET /api/salud` → `{"ok": true, "base": "ok"}` o 503 si no llega a la base (health check de Render)
 - `WS /ws/panel?token=...` → recibe `pedido_nuevo` y `pedido_actualizado` con el pedido completo
 - `GET /api/panel/pedidos/{id}/recibo-whatsapp` → `{texto, link_recibo, telefono, link_whatsapp}` (cantina y admin). El wa.me va a 549 + los 10 dígitos. 400 si no está pagado, está cancelado o no tiene teléfono. No cambia nada
 - `POST /api/panel/pedidos/{id}/recibo-enviado` → anota `recibo_enviado_at` (que se tocó el botón) y avisa `pedido_actualizado`
@@ -107,3 +109,5 @@ Marca (del manual de marca):
 - Ya confirmado (está en `scripts/config_inicial.py`): take away -10%, lunes a sábado 20:00 a 00:30, domingo cerrado, veggie a $0
 - Cuenta de Mercado Pago de producción
 - WhatsApp: con qué celular manda los recibos la cantina (hoy, con wa.me, sale del WhatsApp que esté abierto en ese celu o compu). Más adelante, el número para la API de WhatsApp Business
+- Fotos de productos en producción: hoy van al disco del backend y Render lo borra en cada deploy y cada vez que se duerme. Hay que elegir dónde guardarlas (Cloudinary, R2 o la base) antes de que Renzo cargue fotos
+- Confirmar el dominio (`brutofood.com.ar` / `api.brutofood.com.ar`)

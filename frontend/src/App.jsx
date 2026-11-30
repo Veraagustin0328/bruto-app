@@ -13,6 +13,7 @@ import Usuarios from "./panel/Usuarios";
 import Caja from "./panel/Caja";
 import Mostrador from "./panel/Mostrador";
 import CartelesQR from "./panel/CartelesQR";
+import Clientes from "./panel/Clientes";
 import { RutaProtegida } from "./panel/sesion";
 
 function NoExiste() {
@@ -68,6 +69,7 @@ export default function App() {
         path="/panel/usuarios"
         element={<Protegida ruta="/panel/usuarios">{(s) => <Usuarios sesion={s} />}</Protegida>}
       />
+      <Route path="/panel/clientes" element={<Protegida ruta="/panel/clientes">{(s) => <Clientes sesion={s} />}</Protegida>} />
       <Route path="/panel/qr" element={<Protegida ruta="/panel/qr">{(s) => <CartelesQR sesion={s} />}</Protegida>} />
       <Route path="*" element={<NoExiste />} />
     </Routes>

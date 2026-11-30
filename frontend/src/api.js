@@ -152,7 +152,9 @@ async function pedir(ruta, { metodo = "GET", body, form, archivo, conToken = fal
 
   let respuesta;
   let lenta = false;
+  // Ojo: lenta se marca una sola vez (por el reloj o por un reintento), si no el cartel no se va más
   const reloj = setTimeout(() => {
+    if (lenta) return;
     lenta = true;
     marcarLenta(1);
   }, LENTO_MS);
@@ -330,6 +332,42 @@ export const caja = {
     if (hasta) q.set("hasta", hasta);
     const texto = q.toString();
     return conToken(`/api/panel/caja/historial${texto ? `?${texto}` : ""}`);
+  },
+};
+
+// ---------- clientes (solo admin) ----------
+
+function consultaClientes(buscar, orden) {
+  const q = new URLSearchParams();
+  if (buscar?.trim()) q.set("buscar", buscar.trim());
+  if (orden) q.set("orden", orden);
+  const texto = q.toString();
+  return texto ? `?${texto}` : "";
+}
+
+export const clientes = {
+  // orden: total (lo que más gastaron), pedidos, ultimo o nombre
+  lista: (buscar, orden) => conToken(`/api/panel/clientes${consultaClientes(buscar, orden)}`),
+  // Baja el CSV (con el mismo filtro y orden). No pasa por pedir() porque no es JSON
+  csv: async (buscar, orden) => {
+    const sesion = leerSesion();
+    let r;
+    try {
+      r = await fetch(`${API_URL}/api/panel/clientes/csv${consultaClientes(buscar, orden)}`, {
+        headers: sesion ? { Authorization: `Bearer ${sesion.token}` } : {},
+      });
+    } catch {
+      throw new ApiError("No pudimos conectarnos. Revisá tu conexión y probá de nuevo", 0);
+    }
+    if (!r.ok) {
+      if (r.status === 401) {
+        borrarSesion();
+        window.dispatchEvent(new Event(EVENTO_SIN_SESION));
+      }
+      throw new ApiError("No pudimos bajar el archivo. Probá de nuevo", r.status);
+    }
+    const nombre = /filename="([^"]+)"/.exec(r.headers.get("content-disposition") || "")?.[1] || "clientes-bruto.csv";
+    return { archivo: await r.blob(), nombre };
   },
 };
 

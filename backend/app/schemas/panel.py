@@ -84,3 +84,17 @@ class ResumenDia(BaseModel):
     efectivo_a_cobrar: Precio
     esperando_pago_mp: int
     de_dias_anteriores: int = 0  # activos que quedaron de jornadas anteriores
+
+
+class ClienteOut(BaseModel):
+    # Una fila de la pestaña Clientes (solo admin). Todavía no hay puntos
+    model_config = ConfigDict(from_attributes=True)
+
+    id: int
+    nombre: str
+    apellido: str
+    telefono: str  # 10 dígitos
+    cantidad_pedidos: int
+    total_gastado: Precio
+    primer_pedido_at: datetime | None
+    ultimo_pedido_at: datetime | None
